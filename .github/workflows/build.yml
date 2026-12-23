@@ -24,7 +24,8 @@ jobs:
         run: ./gradlew testDebugUnitTest lintRelease assembleRelease
       - name: Le tag correspond à la version
         if: startsWith(github.ref, 'refs/tags/')
-        run: grep -q "\"versionName\": \"${GITHUB_REF_NAME#v}\"" app/build/outputs/apk/release/output-metadata.json
+        run: |
+          grep -q "\"versionName\": \"${GITHUB_REF_NAME#v}\"" app/build/outputs/apk/release/output-metadata.json
 
   release:
     needs: build
