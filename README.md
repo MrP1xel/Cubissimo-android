@@ -1,0 +1,130 @@
+<img src="docs/icone.svg" alt="" width="96">
+
+# Cubissimo pour Android
+
+Chronomètre Android pour Rubik's Cube connecté en Bluetooth. Il suit le cube en direct et **arrête le chrono tout seul dès que le cube est résolu**, même si la connexion saute en cours de route.
+
+La version Linux est dans [Cubissimo-linux](https://github.com/MrP1xel/Cubissimo-linux).
+
+| Mélange | Chrono | Temps |
+|---|---|---|
+| ![Mélange suivi sur téléphone](docs/capture-android-melange.png) | ![Chrono en marche](docs/capture-android-chrono.png) | ![Liste des temps en thème sombre](docs/capture-android-temps.png) |
+
+## Fonctions
+
+- Connexion automatique au cube, et reconnexion automatique après une coupure
+- Affichage des faces en direct, en 3D ou à plat
+- Mélange proposé, suivi mouvement par mouvement sur le vrai cube
+- Arrêt du chrono au centième, au moment du dernier mouvement
+- Meilleur temps, moyennes de 5 et de 12, nombre de mouvements et vitesse
+- Pénalités +2 et DNF, sessions personnelles, thèmes clair et sombre
+- Export des temps dans un fichier `.cub` ([format JSON](docs/FORMAT-CUB.md))
+- Feu d'artifice quand le meilleur temps est battu
+
+## Cubes compatibles
+
+| Cube | État |
+|---|---|
+| Rubik's Connected X | Testé |
+| Rubik's Connected, GoCube | Devrait marcher (même protocole), non testé |
+| GAN, MoYu, QiYi, Giiker | Non pris en charge |
+
+## Installation
+
+Il faut Android 8.0 ou plus récent.
+
+1. Télécharge le fichier `.apk` depuis la page [Releases](https://github.com/MrP1xel/Cubissimo-android/releases) sur le téléphone et ouvre-le. Si la page est vide, [compile l'application](#compiler).
+2. Android demande d'autoriser l'installation depuis cette source : accepte, puis touche **Installer**.
+3. Au premier lancement, autorise l'accès Bluetooth. Jusqu'à Android 11, le système demande la **position** à la place, et la localisation doit être activée : c'est sa règle pour chercher un appareil Bluetooth. Cubissimo n'utilise pas ta position.
+
+## Utilisation
+
+1. Ferme l'application officielle du cube : il n'accepte qu'une connexion à la fois.
+2. Lance Cubissimo et tourne une face pour réveiller le cube.
+3. **Cube résolu en main**, touche **Mon cube est résolu**. C'est à refaire à chaque lancement.
+4. Mélange le cube, en suivant le mélange proposé ou à ta façon.
+5. Touche **Démarrer** et résous-le. Le chrono s'arrête seul.
+
+Le gros bouton **J'ai fini** arrête le chrono à la main. Les pénalités, les sessions et la liste sont dans l'onglet **Temps** ; l'export et le thème sont dans le menu ⋮. Le cube est libéré une minute après avoir quitté l'application, ou tout de suite si tu la fermes.
+
+Tu peux tenir le cube comme tu veux : il reconnaît ses faces à la couleur de leur centre.
+
+### Lire la liste des temps
+
+- **≈** : la fin a été vue après une coupure, le vrai temps est un peu plus court.
+- **75+** : une coupure a eu lieu, il manque des mouvements dans le total.
+
+## En cas de problème
+
+**Le cube se déconnecte sans arrêt.** Change sa pile. Quand elle est faible, le cube s'éteint un instant pendant qu'on le tourne. Cubissimo prévient à partir de 30 %.
+
+**Le chrono ne s'arrête pas seul.** Touche **J'ai fini**. Après une coupure, l'application déduit jusqu'à 6 mouvements manquants environ. Au-delà, ou si la coupure tombe dans les 8 derniers mouvements, elle ne peut pas savoir que le cube est résolu.
+
+**L'image ne correspond plus au cube.** Résous-le, puis touche **Mon cube est résolu**.
+
+**Le cube n'est pas trouvé.** Vérifie que le Bluetooth est activé et qu'aucun autre appareil (PC, tablette, autre téléphone) n'est connecté au cube.
+
+## Tes données
+
+Les temps, les réglages et le journal restent dans l'espace privé de l'application. Les temps et les réglages font partie de la sauvegarde Google du téléphone, si elle est activée. Le journal s'enregistre depuis le menu ⋮. Les temps ne sont pas synchronisés avec la version Linux.
+
+## Développement
+
+Application Kotlin / Jetpack Compose. Les fichiers sont dans `app/src/main/kotlin/io/github/mrp1xel/cubissimo/` :
+
+| Fichier | Rôle |
+|---|---|
+| `Cube.kt` | Modèle du cube et décodage du protocole |
+| `Tracker.kt` | Suivi de l'état réel malgré les coupures |
+| `Scramble.kt` | Mélange proposé et son suivi |
+| `Session.kt` | Chrono, temps enregistrés, statistiques, export |
+| `Game.kt` | Règles de l'application |
+| `CubeLink.kt` | Liaison Bluetooth et reconnexion |
+| `Screens.kt` | Écrans |
+
+La logique est la même que dans la version Linux : les commentaires qui citent `src/*.py` ou `tests/*.py` renvoient à ce dépôt-là. Un changement du protocole ou du suivi est à faire des deux côtés.
+
+Le protocole du cube et la méthode de reprise après coupure sont expliqués dans [docs/PROTOCOLE.md](docs/PROTOCOLE.md).
+
+### Compiler
+
+Il faut un JDK 21 et le SDK Android (`ANDROID_HOME`) :
+
+```bash
+./gradlew assembleDebug
+```
+
+L'APK est créé dans `app/build/outputs/apk/debug/`.
+
+### Tests
+
+Aucun cube n'est nécessaire : les tests rejouent des enregistrements d'un vrai cube, rangés dans `tests/`.
+
+```bash
+./gradlew testDebugUnitTest
+```
+
+### Signature
+
+Android n'accepte une mise à jour que si elle est signée avec la même clé. Pour que GitHub publie l'APK, ajoute deux secrets au dépôt (Settings, Secrets and variables, Actions) :
+
+- `CUBISSIMO_KEYSTORE_BASE64` : le résultat de `base64 -w0 cubissimo.keystore`
+- `CUBISSIMO_KEYSTORE_PASSWORD` : son mot de passe
+
+Sans eux, la publication échoue. Garde une copie de la clé : si elle est perdue, il faudra désinstaller l'application, et donc perdre ses temps, pour passer à une nouvelle version.
+
+### Publier une version
+
+1. Change `version` dans `app/build.gradle.kts`.
+2. Écris les nouveautés dans `docs/notes/`, par exemple `v1.1.1.md`.
+3. Pousse un tag du même numéro, par exemple `v1.1.1`.
+
+GitHub Actions lance les tests, compile et signe l'APK, puis publie la release.
+
+## Licence
+
+Cubissimo est distribué sous [licence GPL-3.0](LICENSE) : tu peux l'utiliser, le modifier et le partager, à condition que les versions que tu distribues restent sous la même licence, avec leur code source.
+
+---
+
+Projet indépendant, sans lien avec les fabricants de Rubik's Cube ou de GoCube.
