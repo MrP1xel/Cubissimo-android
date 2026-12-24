@@ -48,6 +48,16 @@ data class TimesUi(
     val rows: List<TimeRow> = emptyList(),
 )
 
+enum class Tone { RED, ORANGE, GREEN }
+
+data class MixUi(
+    val score: Int = 0,
+    val tone: Tone = Tone.RED,
+    val verdict: String = "En attente du cube",
+    val active: Boolean = false,
+    val unlocked: Boolean = false,
+)
+
 data class GameUi(
     val status: LinkStatus = LinkStatus.SCAN,
     val battery: Int? = null,
@@ -58,6 +68,7 @@ data class GameUi(
     val ready: Boolean = false,
     val scramble: List<ScrambleStep> = emptyList(),
     val cube: String? = null,
+    val mix: MixUi = MixUi(),
     val canGo: Boolean = false,
     val calibrated: Boolean = false,
     val fireworks: Int = 0,                     // change à chaque record battu ; 0 = rien à fêter
@@ -71,6 +82,7 @@ data class GameUi(
 class Game(
     folder: File,
     private val clock: () -> Double,
+    private val estimate: (state: String, limit: Int) -> Unit,  // la réponse arrive par onDistance
     private val resetSolved: () -> Unit,
 ) {
     private val settings = Settings(folder)
@@ -85,6 +97,7 @@ class Game(
     private var fireworks = 0
     private var times = TimesUi()
     internal var scramble = Scramble()
+    private val mix = Mix()
 
     private val _ui = MutableStateFlow(GameUi())
     val ui: StateFlow<GameUi> = _ui.asStateFlow()
@@ -124,8 +137,24 @@ class Game(
             }
         }
         if (s.solves.size != count) afterSolve()
+        followMix((event as? CubeEvent.Move)?.move)
         refresh()
     }
+
+    /** Met à jour le score de mélange. Pendant le chrono, il garde sa valeur de départ. */
+    private fun followMix(move: String? = null) {
+        val cube = session.state
+        if (!session.calibrated || cube == null) mix.reset()
+        else if (!session.running && mix.follow(cube, move)) estimate(cube, mix.limit)
+    }
+
+    fun onDistance(state: String, distance: Int) {
+        if (!session.running) mix.rate(state, distance)
+        refresh()
+    }
+
+    /** Le chrono reste bloqué tant que le cube n'est pas assez mélangé. */
+    private val canGo get() = session.canGo && mix.unlocked
 
     private fun askReset() {
         needReset = !session.connected
@@ -139,7 +168,7 @@ class Game(
     fun onMain() {
         if (session.running) {
             onSolved()
-        } else if (session.go()) {
+        } else if (canGo && session.go()) {
             fireworks = 0
             refresh()
         }
@@ -147,6 +176,7 @@ class Game(
 
     fun onCancel() {
         session.cancel()
+        followMix()
         refresh()
     }
 
@@ -159,6 +189,7 @@ class Game(
             session.clearResult()
         }
         askReset()
+        followMix()
         refresh()
     }
 
@@ -257,13 +288,31 @@ class Game(
             !s.connected -> status.advice to false
             waitingReset -> "Lecture de l'état du cube…" to false
             !s.calibrated -> "Résous le cube, puis appuie sur « Mon cube est résolu »" to false
+            s.canGo && !mix.unlocked -> "Continue à mélanger pour débloquer le chrono" to false
             s.canGo && s.tracker.gaps > 0 -> "PRÊT À DÉMARRER\nLe cube s'est éteint, l'affichage peut être décalé" to true
-            s.canGo && (scramble.off || scramble.done == scramble.moves.size) -> "PRÊT À DÉMARRER" to true
-            s.canGo -> "Suis le mélange, ou mélange à ta façon" to false
+            s.canGo -> "PRÊT À DÉMARRER" to true
             last != null && last === record -> "BRAVO — NOUVEAU MEILLEUR TEMPS !" to true
             last != null -> "RÉSOLU — ${if (last.approximate) "fin vue après une coupure" else "temps enregistré"}" to true
             else -> "Cube résolu, à toi de le mélanger" to false
         }
+    }
+
+    private fun mixUi(): MixUi {
+        val s = session
+        val active = s.calibrated && s.connected
+        return MixUi(
+            score = mix.score,
+            // Vert tant que le chrono est débloqué, même si le score redescend un peu sous le seuil.
+            tone = if (mix.unlocked) Tone.GREEN else if (mix.score >= Mix.ORANGE) Tone.ORANGE else Tone.RED,
+            verdict = when {
+                s.running -> "Chrono en cours"
+                !active -> "En attente du cube"
+                mix.unlocked -> "Prêt — chrono débloqué"
+                else -> "Continue à mélanger"
+            },
+            active = active,
+            unlocked = mix.unlocked,
+        )
     }
 
     private fun refresh() {
@@ -293,7 +342,8 @@ class Game(
                 })
             },
             cube = cube,
-            canGo = s.canGo,
+            mix = mixUi(),
+            canGo = canGo,
             calibrated = s.calibrated,
             fireworks = fireworks,
             times = times,

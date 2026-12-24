@@ -43,7 +43,7 @@ class ScreenTest {
         val times = listOf(61.2 to 88, 58.31 to 71, 55.4 to 69, 49.05 to 62, 52.8 to 66, 41.87 to 55, 47.3 to 61)
         val solves = times.map { (t, m) -> Solve("${LocalDate.now()}T10:00:00", t, m).toJson() }
         File(tmp.root, "temps.json").writeText(JSONArray(solves).toString())
-        game = Game(tmp.root, ::now) {}
+        game = Game(tmp.root, ::now, { state, limit -> game.onDistance(state, MixTest.SOLVER.distance(state, limit)) }) {}
         compose.setContent {
             val ui by game.ui.collectAsState()
             CubissimoTheme(dark) { MainScreen(ui, dark, SnackbarHostState(), game, {}, {}, {}) }
@@ -73,8 +73,19 @@ class ScreenTest {
         prepare()
         compose.onNodeWithText("Démarrer").assertIsNotEnabled()
         compose.runOnIdle { game.scramble = Scramble("U R2 F L' D B2 U' R F' L D2 B' U R' F2 D' L B R2 U'".split(" ")) }
-        turn("U R R F L' D")
+        turn("U R R F L' D B B U' R F'")
+        compose.onNodeWithText("Continue à mélanger").assertExists()
+        compose.onNodeWithText("Démarrer").assertIsNotEnabled()
         shot("2_melange")
+        turn("L D D B' U R' F F D' L B R R")
+        compose.mainClock.autoAdvance = false
+        event(CubeEvent.Move("U'", now()))
+        compose.mainClock.advanceTimeBy(300)
+        shot("2_anneau")
+        compose.onNodeWithText("Prêt — chrono débloqué").assertExists()
+        compose.onNodeWithText("Démarrer").assertIsEnabled()
+        compose.mainClock.advanceTimeBy(2_000)
+        shot("2_pret")
         compose.mainClock.autoAdvance = false       // le chrono redessine sans arrêt : l'écran n'est jamais au repos
         tap("Démarrer")
         compose.mainClock.advanceTimeBy(100)
@@ -82,7 +93,9 @@ class ScreenTest {
         compose.onNodeWithText("J'ai fini").assertIsDisplayed()
         compose.onNodeWithText("Temps").assertDoesNotExist()
         shot("3_chrono")
-        "D' L F' R R".split(" ").forEach { game.onEvent(CubeEvent.Move(it, now())) }
+        val back = "U R R F L' D B B U' R F' L D D B' U R' F F D' L B R R".split(" ").reversed().map(::inverse)
+        game.onEvent(CubeEvent.Move("U", now()))
+        back.dropLast(1).forEach { game.onEvent(CubeEvent.Move(it, now())) }
         assertTrue(game.session.running)
         game.onEvent(CubeEvent.Move("U'", now()))
         compose.mainClock.advanceTimeBy(2_000)

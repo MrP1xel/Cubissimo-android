@@ -13,19 +13,20 @@ class Palette(
     val dark: Boolean, val bg: Color, val bar: Color, val card: Color, val line: Color, val text: Color,
     val dim: Color, val accent: Color, val button: Color, val select: Color,
     val good: Color, val goodBg: Color, val onGood: Color, val bad: Color,
+    val warn: Color, val goodBar: Color, val warnBar: Color, val badBar: Color,
 )
 
 private val LIGHT = Palette(
     dark = false, bg = Color(0xFFF6F5F4), bar = Color(0xFFEBEBEB), card = Color(0xFFFFFFFF), line = Color(0xFFD8D8D8),
     text = Color(0xFF1C1C1E), dim = Color(0xFF5F6673), accent = Color(0xFF2670CC), button = Color(0xFF2670CC),
     select = Color(0xFFDBE9FF), good = Color(0xFF147A34), goodBg = Color(0xFFE6F5EA), onGood = Color(0xFFFFFFFF),
-    bad = Color(0xFFB3261E),
+    bad = Color(0xFFB3261E), warn = Color(0xFFA85400), goodBar = Color(0xFF1E9E4A), warnBar = Color(0xFFE67E00), badBar = Color(0xFFD93025),
 )
 private val DARK = Palette(
     dark = true, bg = Color(0xFF1B1C20), bar = Color(0xFF25262B), card = Color(0xFF292A30), line = Color(0xFF3D3F47),
     text = Color(0xFFF3F3F5), dim = Color(0xFFA9AFBB), accent = Color(0xFF6AAAF2), button = Color(0xFF2670CC),
     select = Color(0xFF24406A), good = Color(0xFF63D488), goodBg = Color(0xFF1D3A28), onGood = Color(0xFF10231A),
-    bad = Color(0xFFFF8A80),
+    bad = Color(0xFFFF8A80), warn = Color(0xFFFFB454), goodBar = Color(0xFF3FBF6B), warnBar = Color(0xFFF59A23), badBar = Color(0xFFF0635A),
 )
 private val LocalPalette = staticCompositionLocalOf { LIGHT }
 

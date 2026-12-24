@@ -127,7 +127,7 @@ class Tracker {
 
         private fun inv(p: Perm): Perm = ByteArray(54).also { r -> p.forEachIndexed { i, x -> r[x.toInt()] = i.toByte() } }
 
-        private val MOVES: Map<String, Perm> = buildMap {
+        internal val MOVES: Map<String, Perm> = buildMap {
             for ((face, turn) in Cube.TURNS) {
                 var p = IDENTITY
                 for (suffix in listOf("", "2", "'")) {
@@ -157,8 +157,8 @@ class Tracker {
 
         private fun toState(p: Perm) = String(CharArray(54) { Cube.SOLVED[p[it].toInt()] })
 
-        private val KEY = PIECES.filter { it.size > 1 }.map { it.min() }.toIntArray()   // une facette par pièce suffit
-        private val WEIGHTS = Random(1).let { r -> LongArray(KEY.size * 54) { r.nextLong() } }
+        internal val KEY = PIECES.filter { it.size > 1 }.map { it.min() }.toIntArray()   // une facette par pièce suffit
+        internal val WEIGHTS = Random(1).let { r -> LongArray(KEY.size * 54) { r.nextLong() } }
 
         private fun hash(rows: ByteArray, start: Int): Long {
             var h = 0L
