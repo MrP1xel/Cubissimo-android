@@ -34,7 +34,7 @@ La version Linux est dans [Cubissimo-linux](https://github.com/MrP1xel/Cubissimo
 
 Il faut Android 8.0 ou plus récent.
 
-1. Télécharge le fichier `.apk` depuis la page [Releases](https://github.com/MrP1xel/Cubissimo-android/releases) sur le téléphone et ouvre-le. Si la page est vide, [compile l'application](#compiler).
+1. Télécharge le fichier `.apk` depuis la page [Releases](https://github.com/MrP1xel/Cubissimo-android/releases) sur le téléphone et ouvre-le.
 2. Android demande d'autoriser l'installation depuis cette source : accepte, puis touche **Installer**.
 3. Au premier lancement, autorise l'accès Bluetooth. Jusqu'à Android 11, le système demande la **position** à la place, et la localisation doit être activée : c'est sa règle pour chercher un appareil Bluetooth. Cubissimo n'utilise pas ta position.
 
@@ -61,7 +61,7 @@ Tu peux tenir le cube comme tu veux : il reconnaît ses faces à la couleur de l
 
 **Le bouton Démarrer reste gris.** Continue à mélanger : il faut en général 14 ou 15 mouvements, sans revenir en arrière.
 
-**Le chrono ne s'arrête pas seul.** Touche **J'ai fini**. Après une coupure, l'application déduit jusqu'à 6 mouvements manquants environ. Au-delà, ou si la coupure tombe dans les 8 derniers mouvements, elle ne peut pas savoir que le cube est résolu.
+**Le chrono ne s'arrête pas seul.** Touche **J'ai fini**. Après une coupure, Cubissimo retrouve normalement la fin, même si tu as continué à tourner. Il n'y arrive pas si la coupure tombe dans les 8 derniers mouvements, ou si le cube a manqué plus de 6 mouvements environ pendant qu'il était éteint.
 
 **L'image ne correspond plus au cube.** Résous-le, puis touche **Mon cube est résolu**.
 
