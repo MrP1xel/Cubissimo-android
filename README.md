@@ -122,9 +122,9 @@ Sans eux, la publication échoue. Garde une copie de la clé : si elle est perdu
 
 1. Change `version` dans `app/build.gradle.kts`.
 2. Écris les nouveautés dans `docs/notes/`, par exemple `v1.2.2.md`.
-3. Pousse un tag du même numéro, par exemple `v1.2.2`.
+3. Envoie le tout sur la branche `main`.
 
-GitHub Actions lance les tests, compile et signe l'APK, puis publie la release.
+GitHub Actions lance les tests et compile l'application. Si aucune release ne porte ce numéro, il signe l'APK, crée le tag et publie. Les autres changements ne publient rien.
 
 ## Licence
 
