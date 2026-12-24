@@ -20,6 +20,18 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
+      # Un secret absent ou mal copié se voit ici, et non le jour d'une publication. Les forks n'ont pas accès aux secrets.
+      - name: La clé de signature est utilisable
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          KEYSTORE_BASE64: ${{ secrets.CUBISSIMO_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.CUBISSIMO_KEYSTORE_PASSWORD }}
+          CERTIFICATE: "2F:FD:8D:79:31:EC:4E:10:E3:E6:CD:A4:31:6C:BA:94:B4:9E:91:49:26:8C:33:52:CB:F0:FD:09:1E:AF:4C:63"
+        run: |
+          key="$RUNNER_TEMP/verification.keystore"
+          trap 'rm -f "$key"' EXIT
+          echo "$KEYSTORE_BASE64" | base64 -d > "$key"
+          keytool -list -keystore "$key" -storepass:env KEYSTORE_PASSWORD -alias cubissimo | grep -F "$CERTIFICATE"
       - name: Tests et compilation
         run: ./gradlew testDebugUnitTest lintRelease assembleRelease
       - name: Le tag correspond à la version
