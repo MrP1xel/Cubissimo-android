@@ -114,7 +114,7 @@ fun MainScreen(
                 else -> TimesPage(ui, game, { naming = true }, inside)
             }
         }
-        Fireworks(ui.fireworks, celebrated, { celebrated = it }, Modifier.fillMaxSize())
+        Fireworks(ui.fireworks, ui.champion, celebrated, { celebrated = it }, Modifier.fillMaxSize())
     }
     if (naming) SessionDialog({ naming = false }) { naming = false; page = 1; game.addSession(it) }
 }
@@ -339,17 +339,21 @@ private fun Stats(times: TimesUi) {
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat(times.best, "MEILLEUR", times.best != "–")
-            Stat(times.count.toString(), "RÉSOLUTIONS")
+            Stat(times.fewest, "MOINS DE COUPS" + (times.fewestNumber?.let { " #$it" } ?: ""), times.fewestNumber != null)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stat(times.average5, "MOYENNE DE 5")
-            Stat(times.average12, "MOYENNE DE 12")
+            Stat(times.overall.time, "MOYENNE TOTALE", moves = times.overall.moves)
+            Stat(times.count.toString(), "RÉSOLUTIONS", moves = "")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat(times.average5.time, "MOYENNE DE 5", moves = times.average5.moves)
+            Stat(times.average15.time, "MOYENNE DE 15", moves = times.average15.moves)
         }
     }
 }
 
 @Composable
-private fun RowScope.Stat(value: String, name: String, record: Boolean = false) {
+private fun RowScope.Stat(value: String, name: String, record: Boolean = false, moves: String? = null) {
     Column(
         Modifier.weight(1f).clip(ROUND).background(if (record) colors.goodBg else colors.card)
             .border(if (record) 2.dp else 1.dp, if (record) colors.good else colors.line, ROUND).padding(10.dp),
@@ -360,6 +364,7 @@ private fun RowScope.Stat(value: String, name: String, record: Boolean = false) 
             style = TextStyle(fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = DIGITS),
         )
         Text(name, color = colors.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        if (moves != null) Text(moves, color = colors.dim, fontSize = 12.sp)     // vide : garde la hauteur de sa voisine
     }
 }
 
@@ -385,6 +390,8 @@ private fun Line(row: TimeRow, enabled: Boolean, onDelete: () -> Unit) {
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text("#${row.number} · ${row.time}", style = numbers, fontWeight = FontWeight.Bold)
             if (row.record) Text("Meilleur temps", color = color, fontSize = 12.sp)
+            if (row.fewest) Text("Moins de coups", color = colors.good, fontSize = 12.sp)
+            if (row.last) Text("Dernière partie", color = colors.dim, fontSize = 12.sp)
             Text(row.detail, color = colors.dim, fontSize = 12.sp)
         }
         Text(row.moves, Modifier.width(56.dp), style = numbers, textAlign = TextAlign.End)

@@ -32,9 +32,10 @@ class GameTest {
         game.onSolved()
         state(Cube.SOLVED)
     }
-    private fun play(seconds: Double) {
+    private fun play(seconds: Double, extra: String? = null) {
         turn(MIX)
         game.onMain()
+        extra?.let(::turn)
         time += seconds
         turn(BACK)
     }
@@ -126,6 +127,42 @@ class GameTest {
         assertEquals(0, ui.fireworks)
         game.onCancel()
         assertEquals(3, ui.times.count)
+    }
+
+    @Test fun `le moins de coups se fete et la liste va du meilleur au pire`() {
+        prepare()
+        play(50.0, "R R'")                      // 20 mouvements
+        assertEquals(listOf("20", 1, Average("50,00", "20,0 coups")), listOf(ui.times.fewest, ui.times.fewestNumber, ui.times.overall))
+        assertEquals(0, ui.fireworks)           // rien à battre
+        play(60.0)                              // plus lent, mais 18 mouvements
+        assertTrue(ui.fireworks > 0)
+        assertEquals("BRAVO — RECORD DU MOINS DE COUPS : 18 MOUVEMENTS !", ui.message)
+        assertEquals(listOf("18", 2, Average("55,00", "19,0 coups")), listOf(ui.times.fewest, ui.times.fewestNumber, ui.times.overall))
+        play(70.0)                              // à égalité, le premier garde le record
+        assertEquals(0, ui.fireworks)
+        assertEquals(listOf(2, Average("1:00,00", "18,7 coups")), listOf(ui.times.fewestNumber, ui.times.overall))
+        play(40.0, "R R'")
+        assertEquals("BRAVO — NOUVEAU MEILLEUR TEMPS !", ui.message)
+        assertEquals(listOf(4, 1, 2, 3), ui.times.rows.map { it.number })
+        assertEquals(listOf(2), ui.times.rows.filter { it.fewest }.map { it.number })
+        assertEquals(listOf(4), ui.times.rows.filter { it.last }.map { it.number })
+        game.penalize("DNF")
+        assertEquals(listOf(1, 2, 3, 4), ui.times.rows.map { it.number })
+        assertEquals(Average("1:00,00", "18,7 coups"), ui.times.overall)    // sans le DNF
+        assertFalse(ui.champion)
+    }
+
+    @Test fun `battre les deux records fait un super vainqueur`() {
+        prepare()
+        play(50.0, "R R'")
+        play(40.0)
+        assertTrue(ui.champion && ui.fireworks > 0)
+        assertEquals("SUPER VAINQUEUR — RECORD DE TEMPS ET DE COUPS !", ui.message)
+        play(30.0)                              // seul le temps est battu
+        assertFalse(ui.champion)
+        assertEquals("BRAVO — NOUVEAU MEILLEUR TEMPS !", ui.message)
+        repeat(12) { play(45.0) }
+        assertEquals(Average("44,61", "18,1 coups"), ui.times.average15)
     }
 
     @Test fun `sessions, penalites et reglages`() {

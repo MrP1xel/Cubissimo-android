@@ -311,6 +311,18 @@ class LogicTest {
         File(tmp.root, "temps.json").writeText(JSONArray(listOf(10.0, 20.0, 30.0, 40.0, 99.0).map { solve(it).toJson() }).toString())
         val s = session()
         assertEquals(30.0, average(s.solves, 5)!!, 0.0)
+        assertEquals(39.8, overall(s.solves)!!, 1e-9)
+        assertNull(overall(emptyList()))
+        assertNull(average(s.solves, 15))
+        val base = Solve("2026-12-24T10:00:00", 50.0, 60)
+        val unsure = listOf(base.copy(moves = 5, dropped = true), base.copy(moves = 6, approximate = true),
+            base.copy(moves = 7, manual = true), base.copy(moves = 8, penalty = "DNF"), base.copy(moves = 0))
+        assertNull(fewest(unsure))              // totaux incomplets ou partie non terminée
+        assertEquals(60, fewest(unsure + base)!!.moves)
+        assertNull(averageMoves(unsure))
+        assertEquals(61.5, averageMoves(unsure + base + base.copy(moves = 63))!!, 0.0)
+        assertNull(averageMoves(listOf(base), 5))
+        assertEquals(listOf(5, 60, 8), ranked(listOf(unsure[3], base.copy(time = 40.0, moves = 5), base)).map { it.moves })
         s.penalize(s.solves[0], "+2")
         assertEquals(12.0, best(s.solves)!!.value, 0.0)
         s.penalize(s.solves[0], "DNF")

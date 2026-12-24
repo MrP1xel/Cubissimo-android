@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val version = "1.2.1".split(".")
+val version = "1.3.0".split(".")
 val keystore: String? = System.getenv("CUBISSIMO_KEYSTORE")
 
 android {

@@ -17,10 +17,11 @@ La version Linux est dans [Cubissimo-linux](https://github.com/MrP1xel/Cubissimo
 - Mélange proposé, suivi mouvement par mouvement sur le vrai cube
 - Score de mélange en direct : le chrono se débloque quand le cube est assez mélangé ([calcul](docs/MELANGE.md))
 - Arrêt du chrono au centième, au moment du dernier mouvement
-- Meilleur temps, moyennes de 5 et de 12, nombre de mouvements et vitesse
+- Meilleur temps, moyennes de toutes les parties, des 5 et des 15 dernières (temps et coups), nombre de mouvements et vitesse
+- Temps classés du meilleur au plus mauvais
 - Pénalités +2 et DNF, sessions personnelles, thèmes clair et sombre
 - Export des temps dans un fichier `.cub` ([format JSON](docs/FORMAT-CUB.md))
-- Feu d'artifice quand le meilleur temps est battu
+- Feu d'artifice quand le meilleur temps ou le record du moins de coups est battu, et **super vainqueur** quand les deux tombent dans la même partie
 
 ## Cubes compatibles
 
@@ -52,6 +53,9 @@ Tu peux tenir le cube comme tu veux : il reconnaît ses faces à la couleur de l
 
 ### Lire la liste des temps
 
+- **#6** : le numéro de la partie, dans l'ordre où tu les as jouées.
+- **Moins de coups** : la partie résolue avec le moins de mouvements. Celles avec une coupure, un arrêt à la main ou un DNF ne comptent pas, car leur total n'est pas sûr.
+- **Moyenne totale** : toutes les parties de la liste, sauf les DNF. Celles de 5 et de 15 portent sur les dernières parties et laissent de côté le meilleur et le plus mauvais temps. En dessous, la moyenne des coups.
 - **≈** : la fin a été vue après une coupure, le vrai temps est un peu plus court.
 - **75+** : une coupure a eu lieu, il manque des mouvements dans le total.
 

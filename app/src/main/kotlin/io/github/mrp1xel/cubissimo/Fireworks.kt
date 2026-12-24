@@ -2,6 +2,12 @@ package io.github.mrp1xel.cubissimo
 
 import android.animation.ValueAnimator
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -9,12 +15,17 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -26,16 +37,17 @@ private const val BURSTS = 9
 private const val SPARKS = 60
 private const val RISE = 0.55f          // durées de la montée et de l'explosion, en secondes
 private const val LIFE = 1.7f
-private const val TOTAL = (BURSTS - 1) * .33f + RISE + LIFE
+
+private val GOLD = Color(0xFFFFD54A)
 
 private class Spark(val x: Float, val y: Float, val life: Float)
 private class Burst(val at: Float, val x: Float, val y: Float, val size: Float, val sparks: List<Spark>, val colors: List<Color>)
 
 private fun random(from: Double, until: Double) = Random.nextDouble(from, until).toFloat()
 
-private fun bursts(): List<Burst> {
+private fun bursts(count: Int): List<Burst> {
     val palette = "DFBRL".map { STICKER_COLORS.getValue(it) }       // sans le blanc, invisible en clair
-    return List(BURSTS) { i ->
+    return List(count) { i ->
         val sparks = List(SPARKS) { k ->
             val angle = (2 * PI * k / SPARKS).toFloat() + random(-.05, .05)
             val speed = listOf(1f, 1f, .6f).random() * random(.85, 1.1)
@@ -45,20 +57,30 @@ private fun bursts(): List<Burst> {
     }
 }
 
-/** Feu d'artifice joué une fois pour chaque nouvelle valeur non nulle de show ; 0 l'arrête. Laisse passer les appuis. */
+/** Feu d'artifice joué une fois pour chaque nouvelle valeur non nulle de show ; 0 l'arrête. Laisse passer les appuis.
+ *  Pour un super vainqueur, il dure deux fois plus longtemps et l'annonce s'affiche en grand. */
 @Composable
-fun Fireworks(show: Int, played: Int, onPlayed: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val bursts = remember(show) { bursts() }
+fun Fireworks(show: Int, champion: Boolean, played: Int, onPlayed: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val bursts = remember(show) { bursts(if (champion) BURSTS * 2 else BURSTS) }
     var time by remember(show) { mutableFloatStateOf(-1f) }
     LaunchedEffect(show) {
         if (show == 0 || show == played) return@LaunchedEffect
         onPlayed(show)
         if (!ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect     // animations désactivées sur le téléphone
         val start = withFrameNanos { it }
-        do time = withFrameNanos { (it - start) / 1e9f } while (time < TOTAL)
+        do time = withFrameNanos { (it - start) / 1e9f } while (time < bursts.last().at + RISE + LIFE)
         time = -1f
     }
-    if (time >= 0) Canvas(modifier) { for (burst in bursts) draw(burst, time - burst.at) }
+    if (time < 0) return
+    Canvas(modifier) { for (burst in bursts) draw(burst, time - burst.at) }
+    if (champion) Box(modifier.padding(16.dp).graphicsLayer { alpha = min(1f, time / .4f) }, Alignment.Center) {
+        Text(
+            "★ SUPER VAINQUEUR ★",
+            Modifier.background(Color(0xFF1B1C20), RoundedCornerShape(18.dp)).border(3.dp, GOLD, RoundedCornerShape(18.dp))
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            color = GOLD, fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
+        )
+    }
 }
 
 private fun DrawScope.draw(b: Burst, now: Float) {

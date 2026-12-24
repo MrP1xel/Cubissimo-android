@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.time.LocalDate
+import java.util.IdentityHashMap
 import java.util.Locale
 
 /** État de la liaison ; tout sauf READY veut dire que le cube n'est pas connecté. */
@@ -35,15 +36,22 @@ data class TimeRow(
     val detail: String,
     val moves: String,
     val speed: String,
-    val record: Boolean,
+    val record: Boolean,                        // meilleur temps
+    val fewest: Boolean,                        // moins de mouvements
+    val last: Boolean,                          // partie la plus récente
 )
+
+data class Average(val time: String = "–", val moves: String = "– coups")
 
 data class TimesUi(
     val view: String = "",
     val personal: List<String> = emptyList(),
     val best: String = "–",
-    val average5: String = "–",
-    val average12: String = "–",
+    val fewest: String = "–",
+    val fewestNumber: Int? = null,              // la partie qui a demandé le moins de mouvements
+    val overall: Average = Average(),
+    val average5: Average = Average(),
+    val average15: Average = Average(),
     val count: Int = 0,
     val rows: List<TimeRow> = emptyList(),
 )
@@ -72,6 +80,7 @@ data class GameUi(
     val canGo: Boolean = false,
     val calibrated: Boolean = false,
     val fireworks: Int = 0,                     // change à chaque record battu ; 0 = rien à fêter
+    val champion: Boolean = false,              // record de temps et de coups battus par la même partie
     val times: TimesUi = TimesUi(),
 ) {
     val running get() = startedAt != null
@@ -92,7 +101,9 @@ class Game(
     private var waitingReset = false            // réinitialisation demandée, en attente de confirmation
     private var needReset = false               // à demander dès que le cube sera reconnecté
     private var view = FIXED[0]
-    private var record: Solve? = null           // dernier temps s'il a battu le meilleur
+    private var record: Solve? = null           // dernier temps s'il a battu un record
+    private var champion = false
+    private var praise = ""                     // et la phrase qui le dit
     private var records = 0
     private var fireworks = 0
     private var times = TimesUi()
@@ -270,8 +281,17 @@ class Game(
         refreshTimes()
         val last = session.last
         // Il faut un temps à battre : le tout premier d'une liste n'est pas un exploit.
-        if (listOf(visibleSolves(), session.solves).any { it.size > 1 && best(it) === last }) {
+        val lists = listOf(visibleSolves(), session.solves)
+        val faster = lists.any { it.size > 1 && best(it) === last }
+        val shorter = lists.any { countable(it).size > 1 && fewest(it) === last }
+        if (last != null && (faster || shorter)) {
             record = last
+            champion = faster && shorter
+            praise = when {
+                champion -> "SUPER VAINQUEUR — RECORD DE TEMPS ET DE COUPS !"
+                faster -> "BRAVO — NOUVEAU MEILLEUR TEMPS !"
+                else -> "BRAVO — RECORD DU MOINS DE COUPS : ${last.moves} MOUVEMENTS !"
+            }
             fireworks = ++records
         }
     }
@@ -291,7 +311,7 @@ class Game(
             s.canGo && !mix.unlocked -> "Continue à mélanger pour débloquer le chrono" to false
             s.canGo && s.tracker.gaps > 0 -> "PRÊT À DÉMARRER\nLe cube s'est éteint, l'affichage peut être décalé" to true
             s.canGo -> "PRÊT À DÉMARRER" to true
-            last != null && last === record -> "BRAVO — NOUVEAU MEILLEUR TEMPS !" to true
+            last != null && last === record -> praise to true
             last != null -> "RÉSOLU — ${if (last.approximate) "fin vue après une coupure" else "temps enregistré"}" to true
             else -> "Cube résolu, à toi de le mélanger" to false
         }
@@ -346,6 +366,7 @@ class Game(
             canGo = canGo,
             calibrated = s.calibrated,
             fireworks = fireworks,
+            champion = champion,
             times = times,
         )
     }
@@ -353,18 +374,28 @@ class Game(
     private fun refreshTimes() {
         val solves = visibleSolves()
         val record = best(solves)
+        val short = fewest(solves)
+        // Numéro de partie, dans l'ordre où elles ont été jouées ; deux parties identiques restent distinctes.
+        val numbers = IdentityHashMap<Solve, Int>()
+        solves.forEachIndexed { i, solve -> numbers[solve] = i + 1 }
         times = TimesUi(
             view = view,
             personal = settings.sessions,
             best = fmt(record?.value),
-            average5 = fmt(average(solves, 5)),
-            average12 = fmt(average(solves, 12)),
+            fewest = short?.moves?.toString() ?: "–",
+            fewestNumber = short?.let(numbers::get),
+            overall = averages(overall(solves), averageMoves(solves)),
+            average5 = averages(average(solves, 5), averageMoves(solves, 5)),
+            average15 = averages(average(solves, 15), averageMoves(solves, 15)),
             count = solves.size,
-            rows = solves.mapIndexed { i, solve -> row(i + 1, solve, solve === record) }.asReversed(),
+            rows = ranked(solves).map { row(numbers.getValue(it), it, it === record, it === short, it === solves.last()) },
         )
     }
 
-    private fun row(number: Int, solve: Solve, record: Boolean): TimeRow {
+    private fun averages(time: Double?, moves: Double?) =
+        Average(fmt(time), (moves?.let { String.format(Locale.FRENCH, "%.1f", it) } ?: "–") + " coups")
+
+    private fun row(number: Int, solve: Solve, record: Boolean, fewest: Boolean, last: Boolean): TimeRow {
         val d = solve.date
         return TimeRow(
             solve = solve,
@@ -376,6 +407,8 @@ class Game(
             moves = "${solve.moves}" + if (solve.dropped) "+" else "",
             speed = if (solve.dropped || solve.time == 0.0) "–" else String.format(Locale.FRENCH, "%.2f", solve.moves / solve.time),
             record = record,
+            fewest = fewest,
+            last = last,
         )
     }
 

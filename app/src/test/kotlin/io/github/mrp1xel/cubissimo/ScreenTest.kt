@@ -99,7 +99,8 @@ class ScreenTest {
         assertTrue(game.session.running)
         game.onEvent(CubeEvent.Move("U'", now()))
         compose.mainClock.advanceTimeBy(2_000)
-        assertTrue(!game.session.running && "BRAVO" in game.ui.value.message)
+        assertTrue(!game.session.running && "SUPER VAINQUEUR" in game.ui.value.message)
+        compose.onNodeWithText("★ SUPER VAINQUEUR ★").assertExists()
         shot("4_record")
         compose.mainClock.autoAdvance = true
         compose.onNodeWithText("Démarrer").assertIsNotEnabled()

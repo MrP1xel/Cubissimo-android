@@ -188,6 +188,25 @@ class Session(folder: File, private val clock: () -> Double) {
 
 fun best(solves: List<Solve>): Solve? = solves.minByOrNull { it.value }?.takeIf { it.value.isFinite() }
 
+/** Du meilleur au plus mauvais temps, les DNF à la fin ; à égalité, le plus ancien d'abord. */
+fun ranked(solves: List<Solve>): List<Solve> = solves.sortedBy { it.value }
+
+/** Résolutions dont le nombre de mouvements est complet : aucun manqué pendant une coupure ou à la fin. */
+fun countable(solves: List<Solve>): List<Solve> =
+    solves.filter { it.value.isFinite() && it.moves > 0 && !it.dropped && !it.approximate && !it.manual }
+
+/** Résolution avec le moins de mouvements ; à égalité, la plus ancienne garde le record. */
+fun fewest(solves: List<Solve>): Solve? = countable(solves).minByOrNull { it.moves }
+
+/** Moyenne de tous les temps, sans les DNF. */
+fun overall(solves: List<Solve>): Double? = solves.map { it.value }.filter { it.isFinite() }.ifEmpty { null }?.average()
+
+/** Moyenne des mouvements, de toutes les parties ou des n dernières, sans celles au total incertain. */
+fun averageMoves(solves: List<Solve>, n: Int? = null): Double? {
+    if (n != null && solves.size < n) return null
+    return countable(if (n == null) solves else solves.takeLast(n)).map { it.moves }.ifEmpty { null }?.average()
+}
+
 /** Moyenne façon WCA : sans le meilleur ni le pire des n derniers temps. */
 fun average(solves: List<Solve>, n: Int): Double? {
     if (solves.size < n) return null
