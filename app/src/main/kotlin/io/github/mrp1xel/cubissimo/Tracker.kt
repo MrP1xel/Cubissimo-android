@@ -11,32 +11,22 @@ typealias Perm = ByteArray
  * Quand le cube perd son alimentation, il redémarre avec un vieil état mémorisé, puis compte correctement.
  * Son état absolu est donc faux après une coupure, mais les différences entre deux lectures restent justes.
  * S'il manque peu de mouvements entre deux morceaux connus, on les déduit : voir docs/PROTOCOLE.md.
+ *
+ * Si le cube a beaucoup tourné avant le retour de la liaison, son état ne dit plus d'où il est reparti, ni même
+ * s'il s'est éteint. On suit alors toutes les explications possibles : une seule peut mener à un cube résolu.
  */
 class Tracker {
     private var lastRaw: Perm? = null           // dernier état annoncé par le cube, mouvements compris
-    private var boot: Perm? = null              // état que le cube recharge quand il redémarre
+    private var boot = IDENTITY                 // état que le cube recharge quand il redémarre
     private var restarts = listOf<Perm>()       // états déjà lus après un redémarrage, proches les uns des autres
     private var fresh = true                    // la prochaine lecture est la première d'une connexion
+    private var tracks = listOf<Track>()        // explications possibles, la plus probable d'abord
 
-    private val closed = mutableListOf<Perm>()  // morceaux connus, séparés par des trous
-    private var anchor: Perm? = null            // état annoncé au début du morceau en cours
-    private var prefix = IDENTITY               // mouvements du morceau en cours antérieurs à anchor
-    private var current = IDENTITY
-    private var count = 0
-    private var left: Hashes? = null
-    private var right = ByteArray(0)            // une facette par pièce : KEY.size octets par ligne
-
-    val gaps get() = closed.size
+    val gaps get() = tracks.firstOrNull()?.closed?.size ?: 0
 
     /** raw = état annoncé par le cube alors qu'il est réellement résolu. */
     fun calibrate(raw: Perm) {
-        closed.clear()
-        anchor = raw
-        prefix = IDENTITY
-        current = IDENTITY
-        count = 0
-        left = null
-        right = ByteArray(0)
+        tracks = listOf(Track(emptyList(), raw, 0))
         lastRaw = raw
     }
 
@@ -49,58 +39,100 @@ class Tracker {
         if (fresh || raw == null) return        // l'état lu juste après la connexion inclura ce mouvement
         val m = MOVES.getValue(name)
         lastRaw = mul(raw, m)
-        current = mul(current, m)
-        count++
+        tracks.forEach { it.move(m) }
     }
 
     fun read(state: String) {
         val raw = toPerm(state)
         val last = lastRaw
-        if (anchor == null || last == null) {   // jamais calibré : on croit le cube
+        if (last == null) {                     // jamais calibré : on croit le cube
             calibrate(IDENTITY)
             boot = raw
-        } else if (fresh && !raw.contentEquals(last) &&
-            ((listOfNotNull(boot) + restarts).any { near(it, raw) } || !near(last, raw))
-        ) {
-            // Proche de l'état de redémarrage : dans le doute, on suppose qu'il a redémarré.
-            gap(raw)
+        } else if (fresh && !raw.contentEquals(last)) {
+            reconnected(last, raw)
         }
-        current = mul(prefix, mul(inv(anchor!!), raw))
+        tracks.forEach { it.read(raw) }
         lastRaw = raw
         fresh = false
     }
 
-    /** Le cube a redémarré : on ouvre un nouveau morceau après un trou. */
-    private fun gap(raw: Perm) {
-        closed += current
+    /** Le cube a-t-il redémarré ? Si oui, un nouveau morceau commence après un trou. */
+    private fun reconnected(last: Perm, raw: Perm) {
+        val atBoot = near(boot, raw)
+        val following = near(last, raw)
+        val seen = restarts.any { near(it, raw) }
+        if (following && !atBoot && !seen) return
         restarts = (restarts + raw).takeLast(4)
-        anchor = listOfNotNull(boot, IDENTITY).firstOrNull { near(it, raw) } ?: raw
-        prefix = IDENTITY
-        count = 0
-        left = null
-        right = ByteArray(0)
-        if (closed.size > MAX_GAPS) return
-        val half = (closed.size + 1) / 2
-        // closed[0]·X·closed[1]·X … X = current⁻¹ ; on coupe le produit en deux moitiés comparables
-        left = Hashes(products(closed.take(half) + IDENTITY))
-        val rows = products(listOf(IDENTITY) + closed.drop(half).reversed().map(::inv) + IDENTITY)
-        right = ByteArray(rows.size / 54 * KEY.size) { rows[it / KEY.size * 54 + KEY[it % KEY.size]] }
+        val first = listOf(boot, IDENTITY).firstOrNull { near(it, raw) } ?: if (seen) raw else boot
+        val ways = mutableListOf(first to 0)    // point de départ du cube, et doute
+        val unsure = !atBoot && (following || !seen)    // le cube a trop tourné pour en être sûr
+        if (unsure) {
+            for (way in listOf(boot to 1, IDENTITY to 1, raw to 2)) {
+                if (ways.none { it.first.contentEquals(way.first) }) ways += way
+            }
+        }
+        // Simple coupure de la liaison. Un cube redémarré sur l'état résolu ne doit pas arrêter le chrono.
+        val wait = if (near(IDENTITY, raw)) MIN_MOVES else 0
+        val all = tracks.flatMap { t ->
+            ways.map { (start, doubt) -> { Track(t.closed + t.current, start, t.doubt + doubt) } to t.doubt + doubt } +
+                if (unsure) listOf({ t.unbroken(wait); t } to t.doubt + 1) else emptyList()
+        }.sortedBy { it.second }
+        // Au-delà, les recherches ralentiraient l'application.
+        tracks = all.take(if (gaps < 4) 8 else 3).map { (make, _) -> make() }
     }
 
     /** Meilleure estimation, exacte tant qu'aucun mouvement n'a été perdu. */
-    val state get() = toState((closed + current).fold(IDENTITY, ::mul))
+    val state get() = tracks.first().run { toState((closed + current).fold(IDENTITY, ::mul)) }
 
-    fun solved(): Boolean {
-        if (closed.isEmpty()) return current.contentEquals(IDENTITY)
-        val known = left ?: return false
-        if (count < MIN_MOVES) return false
-        val back = inv(current)
-        for (row in right.indices step KEY.size) {
-            var h = 0L
-            for (k in KEY.indices) h += WEIGHTS[k * 54 + back[right[row + k].toInt()]]
-            if (h in known) return true
+    fun solved() = tracks.any { it.solved() }
+
+    /** Une explication possible des coupures : des morceaux connus, séparés par des trous. */
+    private class Track(val closed: List<Perm>, private val anchor: Perm, var doubt: Int) {
+        var current = IDENTITY                  // morceau en cours, qui commence à l'état annoncé anchor
+            private set
+        private var count = 0
+        private var wait = if (closed.isEmpty()) 0 else MIN_MOVES     // mouvements à voir avant de conclure
+        private var left: Hashes? = null
+        private var right = ByteArray(0)        // une facette par pièce : KEY.size octets par ligne
+
+        init {
+            if (closed.size in 1..MAX_GAPS) {
+                val half = (closed.size + 1) / 2
+                // closed[0]·X·closed[1]·X … X = current⁻¹ ; on coupe le produit en deux moitiés comparables
+                left = Hashes(products(closed.take(half) + IDENTITY))
+                val rows = products(listOf(IDENTITY) + closed.drop(half).reversed().map(::inv) + IDENTITY)
+                right = ByteArray(rows.size / 54 * KEY.size) { rows[it / KEY.size * 54 + KEY[it % KEY.size]] }
+            }
         }
-        return false
+
+        fun move(m: Perm) {
+            current = mul(current, m)
+            count++
+        }
+
+        fun read(raw: Perm) {
+            current = mul(inv(anchor), raw)
+        }
+
+        /** La liaison a été coupée, mais le cube a continué à compter. */
+        fun unbroken(moves: Int) {
+            doubt++
+            count = 0
+            if (closed.isEmpty()) wait = moves
+        }
+
+        fun solved(): Boolean {
+            if (count < wait) return false
+            if (closed.isEmpty()) return current.contentEquals(IDENTITY)
+            val known = left ?: return false
+            val back = inv(current)
+            for (row in right.indices step KEY.size) {
+                var h = 0L
+                for (k in KEY.indices) h += WEIGHTS[k * 54 + back[right[row + k].toInt()]]
+                if (h in known) return true
+            }
+            return false
+        }
     }
 
     /** Ensemble d'empreintes : un filtre évite presque toutes les recherches dans le tableau trié. */
@@ -127,7 +159,7 @@ class Tracker {
 
         private fun inv(p: Perm): Perm = ByteArray(54).also { r -> p.forEachIndexed { i, x -> r[x.toInt()] = i.toByte() } }
 
-        private val MOVES: Map<String, Perm> = buildMap {
+        internal val MOVES: Map<String, Perm> = buildMap {
             for ((face, turn) in Cube.TURNS) {
                 var p = IDENTITY
                 for (suffix in listOf("", "2", "'")) {
@@ -157,8 +189,8 @@ class Tracker {
 
         private fun toState(p: Perm) = String(CharArray(54) { Cube.SOLVED[p[it].toInt()] })
 
-        private val KEY = PIECES.filter { it.size > 1 }.map { it.min() }.toIntArray()   // une facette par pièce suffit
-        private val WEIGHTS = Random(1).let { r -> LongArray(KEY.size * 54) { r.nextLong() } }
+        internal val KEY = PIECES.filter { it.size > 1 }.map { it.min() }.toIntArray()   // une facette par pièce suffit
+        internal val WEIGHTS = Random(1).let { r -> LongArray(KEY.size * 54) { r.nextLong() } }
 
         private fun hash(rows: ByteArray, start: Int): Long {
             var h = 0L

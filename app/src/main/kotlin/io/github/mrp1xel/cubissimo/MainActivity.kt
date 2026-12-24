@@ -23,7 +23,8 @@ class CubissimoModel(private val app: Application) : AndroidViewModel(app) {
     private val main = Handler(Looper.getMainLooper())
     private val journal = Journal(app.filesDir)
     private var link: CubeLink? = null
-    val game = Game(app.filesDir, ::now) { link?.resetSolved() }
+    private val estimator = Estimator(journal::write) { state, distance -> main.post { game.onDistance(state, distance) } }
+    val game: Game = Game(app.filesDir, ::now, estimator::ask) { link?.resetSolved() }
 
     fun start() {
         main.removeCallbacks(release)
@@ -48,6 +49,7 @@ class CubissimoModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        estimator.close()
         main.removeCallbacks(release)
         link?.close()
         link = null

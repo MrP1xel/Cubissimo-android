@@ -1,5 +1,10 @@
 package io.github.mrp1xel.cubissimo
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,8 +19,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -24,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -165,15 +171,17 @@ private fun TimerPage(ui: GameUi, game: Game, flat: Boolean, onFlat: (Boolean) -
             val small = screen < 560.dp         // petit téléphone, ou à l'horizontale : le bouton doit rester visible
             if (!ui.running) ScrambleCard(ui.scramble, small)
             Chrono(ui, small)
+            // La jauge est alors plus bas dans la page : le score se lit ici.
+            val score = if (small && ui.mix.score > 0 && !ui.mix.unlocked) " (${ui.mix.score} %)" else ""
             Text(
-                ui.message, color = if (ui.ready) colors.good else colors.dim, fontSize = 15.sp,
+                ui.message + score, color = if (ui.ready) colors.good else colors.dim, fontSize = 15.sp,
                 fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             )
             if (ui.alert.isNotEmpty()) {
                 Text(ui.alert, color = colors.bad, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             }
             if (ui.running) RunningButtons(game) else IdleButtons(ui, game, onFix)
-            CubeCard(ui.cube, flat, onFlat)
+            CubeCard(ui, flat, onFlat)
             if (!ui.running) Stats(ui.times)
         }
     }
@@ -252,14 +260,23 @@ private fun IdleButtons(ui: GameUi, game: Game, onFix: () -> Unit) {
 }
 
 @Composable
-private fun CubeCard(state: String?, flat: Boolean, onFlat: (Boolean) -> Unit) {
-    Card(Modifier.fillMaxWidth(), Alignment.CenterHorizontally) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!flat, { onFlat(false) }, { Text("Vue 3D") })
-            FilterChip(flat, { onFlat(true) }, { Text("Patron") })
+private fun CubeCard(ui: GameUi, flat: Boolean, onFlat: (Boolean) -> Unit) {
+    val line by animateColorAsState(if (ui.canGo) colors.goodBar else colors.line, tween(RING))
+    Box(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth(), Alignment.CenterHorizontally, BorderStroke(if (ui.canGo) 3.dp else 1.dp, line)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(!flat, { onFlat(false) }, { Text("Vue 3D") })
+                FilterChip(flat, { onFlat(true) }, { Text("Patron") })
+            }
+            CubeView(ui.cube, flat, Modifier.fillMaxWidth().height(200.dp).ring(ui.mix.unlocked, colors.goodBar))
+            Gauge(ui.mix)
         }
-        CubeView(state, flat, Modifier.fillMaxWidth().height(200.dp))
-        Text("Blanc en haut, vert devant, rouge à droite", color = colors.dim, fontSize = 13.sp, textAlign = TextAlign.Center)
+        AnimatedVisibility(ui.canGo, Modifier.align(Alignment.TopEnd).padding(12.dp), fadeIn(tween(RING)), fadeOut(tween(RING))) {
+            Icon(
+                painterResource(R.drawable.ic_check), "Cube bien mélangé",
+                Modifier.size(36.dp).clip(CircleShape).background(colors.goodBar).padding(7.dp), Color.White,
+            )
+        }
     }
 }
 
@@ -381,9 +398,12 @@ private fun Line(row: TimeRow, enabled: Boolean, onDelete: () -> Unit) {
 // --- Éléments communs ---
 
 @Composable
-private fun Card(modifier: Modifier, alignment: Alignment.Horizontal, content: @Composable ColumnScope.() -> Unit) {
+private fun Card(
+    modifier: Modifier, alignment: Alignment.Horizontal, border: BorderStroke = BorderStroke(1.dp, colors.line),
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
-        modifier.clip(ROUND).background(colors.card).border(1.dp, colors.line, ROUND).padding(12.dp),
+        modifier.clip(ROUND).background(colors.card).border(border, ROUND).padding(12.dp),
         Arrangement.spacedBy(4.dp), alignment, content,
     )
 }

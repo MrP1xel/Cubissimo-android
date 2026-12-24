@@ -15,6 +15,7 @@ La version Linux est dans [Cubissimo-linux](https://github.com/MrP1xel/Cubissimo
 - Connexion automatique au cube, et reconnexion automatique après une coupure
 - Affichage des faces en direct, en 3D ou à plat
 - Mélange proposé, suivi mouvement par mouvement sur le vrai cube
+- Score de mélange en direct : le chrono se débloque quand le cube est assez mélangé ([calcul](docs/MELANGE.md))
 - Arrêt du chrono au centième, au moment du dernier mouvement
 - Meilleur temps, moyennes de 5 et de 12, nombre de mouvements et vitesse
 - Pénalités +2 et DNF, sessions personnelles, thèmes clair et sombre
@@ -33,7 +34,7 @@ La version Linux est dans [Cubissimo-linux](https://github.com/MrP1xel/Cubissimo
 
 Il faut Android 8.0 ou plus récent.
 
-1. Télécharge le fichier `.apk` depuis la page [Releases](https://github.com/MrP1xel/Cubissimo-android/releases) sur le téléphone et ouvre-le. Si la page est vide, [compile l'application](#compiler).
+1. Télécharge le fichier `.apk` depuis la page [Releases](https://github.com/MrP1xel/Cubissimo-android/releases) sur le téléphone et ouvre-le.
 2. Android demande d'autoriser l'installation depuis cette source : accepte, puis touche **Installer**.
 3. Au premier lancement, autorise l'accès Bluetooth. Jusqu'à Android 11, le système demande la **position** à la place, et la localisation doit être activée : c'est sa règle pour chercher un appareil Bluetooth. Cubissimo n'utilise pas ta position.
 
@@ -42,7 +43,7 @@ Il faut Android 8.0 ou plus récent.
 1. Ferme l'application officielle du cube : il n'accepte qu'une connexion à la fois.
 2. Lance Cubissimo et tourne une face pour réveiller le cube.
 3. **Cube résolu en main**, touche **Mon cube est résolu**. C'est à refaire à chaque lancement.
-4. Mélange le cube, en suivant le mélange proposé ou à ta façon.
+4. Mélange le cube, en suivant le mélange proposé ou à ta façon. Le chrono se débloque quand la jauge passe au vert, à 75 %.
 5. Touche **Démarrer** et résous-le. Le chrono s'arrête seul.
 
 Le gros bouton **J'ai fini** arrête le chrono à la main. Les pénalités, les sessions et la liste sont dans l'onglet **Temps** ; l'export et le thème sont dans le menu ⋮. Le cube est libéré une minute après avoir quitté l'application, ou tout de suite si tu la fermes.
@@ -58,7 +59,9 @@ Tu peux tenir le cube comme tu veux : il reconnaît ses faces à la couleur de l
 
 **Le cube se déconnecte sans arrêt.** Change sa pile. Quand elle est faible, le cube s'éteint un instant pendant qu'on le tourne. Cubissimo prévient à partir de 30 %.
 
-**Le chrono ne s'arrête pas seul.** Touche **J'ai fini**. Après une coupure, l'application déduit jusqu'à 6 mouvements manquants environ. Au-delà, ou si la coupure tombe dans les 8 derniers mouvements, elle ne peut pas savoir que le cube est résolu.
+**Le bouton Démarrer reste gris.** Continue à mélanger : il faut en général 14 ou 15 mouvements, sans revenir en arrière.
+
+**Le chrono ne s'arrête pas seul.** Touche **J'ai fini**. Après une coupure, Cubissimo retrouve normalement la fin, même si tu as continué à tourner. Il n'y arrive pas si la coupure tombe dans les 8 derniers mouvements, ou si le cube a manqué plus de 6 mouvements environ pendant qu'il était éteint.
 
 **L'image ne correspond plus au cube.** Résous-le, puis touche **Mon cube est résolu**.
 
@@ -77,12 +80,14 @@ Application Kotlin / Jetpack Compose. Les fichiers sont dans `app/src/main/kotli
 | `Cube.kt` | Modèle du cube et décodage du protocole |
 | `Tracker.kt` | Suivi de l'état réel malgré les coupures |
 | `Scramble.kt` | Mélange proposé et son suivi |
+| `Mix.kt` | Score de mélange et verrou du chrono |
+| `Solver.kt` | Distance estimée jusqu'au cube résolu |
 | `Session.kt` | Chrono, temps enregistrés, statistiques, export |
 | `Game.kt` | Règles de l'application |
 | `CubeLink.kt` | Liaison Bluetooth et reconnexion |
-| `Screens.kt` | Écrans |
+| `Screens.kt`, `Gauge.kt` | Écrans, jauge de mélange |
 
-La logique est la même que dans la version Linux : les commentaires qui citent `src/*.py` ou `tests/*.py` renvoient à ce dépôt-là. Un changement du protocole ou du suivi est à faire des deux côtés.
+La logique est la même que dans la version Linux : les commentaires qui citent `src/*.py` ou `tests/*.py` renvoient à ce dépôt-là. Un changement du protocole, du suivi ou du score est à faire des deux côtés.
 
 Le protocole du cube et la méthode de reprise après coupure sont expliqués dans [docs/PROTOCOLE.md](docs/PROTOCOLE.md).
 
@@ -116,8 +121,8 @@ Sans eux, la publication échoue. Garde une copie de la clé : si elle est perdu
 ### Publier une version
 
 1. Change `version` dans `app/build.gradle.kts`.
-2. Écris les nouveautés dans `docs/notes/`, par exemple `v1.1.1.md`.
-3. Pousse un tag du même numéro, par exemple `v1.1.1`.
+2. Écris les nouveautés dans `docs/notes/`, par exemple `v1.2.2.md`.
+3. Pousse un tag du même numéro, par exemple `v1.2.2`.
 
 GitHub Actions lance les tests, compile et signe l'APK, puis publie la release.
 

@@ -16,7 +16,11 @@ class GameTest {
     @get:Rule val tmp = TemporaryFolder()
     private var time = 0.0
     private var resets = 0
-    private val game by lazy { Game(tmp.root, { time }) { resets++ } }
+    private var distance: Int? = 17                   // réponse du calcul de distance ; null = pas encore arrivée
+    private var asked: String? = null
+    private val game: Game by lazy {
+        Game(tmp.root, { time }, { state, _ -> asked = state; distance?.let { game.onDistance(state, it) } }) { resets++ }
+    }
     private val ui get() = game.ui.value
 
     private fun status(s: LinkStatus) = game.onEvent(CubeEvent.Status(s))
@@ -29,10 +33,10 @@ class GameTest {
         state(Cube.SOLVED)
     }
     private fun play(seconds: Double) {
-        turn("R")
+        turn(MIX)
         game.onMain()
         time += seconds
-        turn("R'")
+        turn(BACK)
     }
 
     @Test fun `le cube doit d'abord etre declare resolu`() {
@@ -47,15 +51,48 @@ class GameTest {
         state(Cube.SOLVED)
         assertTrue(ui.calibrated)
         assertFalse(ui.canGo)                   // déjà résolu
+        distance = 3
         game.scramble = Scramble("U R2 F L' D".split(" "))
         turn("U R R")
         assertEquals(listOf(StepState.DONE, StepState.DONE, StepState.NEXT, StepState.TODO, StepState.TODO), ui.scramble.map { it.state })
+        assertFalse(ui.canGo)                   // pas assez mélangé
+        assertTrue("Continue" in ui.message)
+    }
+
+    @Test fun `le chrono se debloque quand le melange suffit`() {
+        prepare()
+        assertEquals(MixUi(0, Tone.RED, "Continue à mélanger", active = true), ui.mix)
+        distance = null
+        turn(MIX)
+        assertEquals(74, ui.mix.score)          // valeur provisoire
+        game.onMain()
+        assertFalse(ui.running)
+        game.onDistance(asked!!, 17)
+        assertTrue(ui.canGo && ui.mix.unlocked && ui.mix.tone == Tone.GREEN)
+        assertEquals("PRÊT À DÉMARRER", ui.message)
+        status(LinkStatus.SCAN)                 // coupure : ni départ, ni perte du score
+        assertFalse(ui.canGo)
+        status(LinkStatus.READY)
+        state(ui.cube!!)
         assertTrue(ui.canGo)
+        game.onDistance(asked!!, 12)            // repasse sous 70
+        assertFalse(ui.canGo)
+        game.onDistance(asked!!, 17)
+        game.onMain()
+        val score = ui.mix.score
+        distance = 5
+        turn("R U")
+        assertTrue(ui.running)
+        assertEquals(score, ui.mix.score)       // figé pendant le chrono
+        game.onCancel()
+        assertTrue(!ui.canGo && ui.mix.score < Mix.ORANGE)
+        turn("U' R' $BACK")
+        assertEquals(0, ui.mix.score)
     }
 
     @Test fun `une coupure pendant la remise a zero la relance`() {
         prepare()
-        turn("R U")
+        turn(MIX)
         game.onMain()
         turn("U'")
         status(LinkStatus.SCAN)
@@ -84,7 +121,7 @@ class GameTest {
         assertTrue(ui.fireworks > 0)
         assertTrue("BRAVO" in ui.message)
         assertTrue(ui.times.rows[0].record)
-        turn("R")
+        turn(MIX)
         game.onMain()
         assertEquals(0, ui.fireworks)
         game.onCancel()
@@ -108,7 +145,7 @@ class GameTest {
         assertTrue(game.exportName().startsWith("cubissimo-aujourd-hui-"))
         assertNull(game.dark.value)
         game.setDark(true)
-        val again = Game(tmp.root, { time }) {}
+        val again = Game(tmp.root, { time }, { _, _ -> }) {}
         assertEquals(true, again.dark.value)
         assertEquals(listOf("Soir"), again.ui.value.times.personal)
         assertEquals(3, again.ui.value.times.count)
@@ -122,5 +159,10 @@ class GameTest {
         prepare()
         state(Cube.SOLVED.replaceRange(0, 1, "D").replaceRange(27, 28, "U"))
         assertEquals(Cube.SOLVED, ui.cube)
+    }
+
+    companion object {
+        private const val MIX = "U R F L' D B U' R F' L D B' U R' F D' L B"
+        private val BACK = MIX.split(" ").reversed().joinToString(" ", transform = ::inverse)
     }
 }
