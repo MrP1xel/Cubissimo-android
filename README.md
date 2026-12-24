@@ -121,8 +121,8 @@ Sans eux, la publication échoue. Garde une copie de la clé : si elle est perdu
 ### Publier une version
 
 1. Change `version` dans `app/build.gradle.kts`.
-2. Écris les nouveautés dans `docs/notes/`, par exemple `v1.2.1.md`.
-3. Pousse un tag du même numéro, par exemple `v1.2.1`.
+2. Écris les nouveautés dans `docs/notes/`, par exemple `v1.2.2.md`.
+3. Pousse un tag du même numéro, par exemple `v1.2.2`.
 
 GitHub Actions lance les tests, compile et signe l'APK, puis publie la release.
 

@@ -138,6 +138,68 @@ class LogicTest {
         assertTrue(s.running)
     }
 
+    /** Vraie partie : 9 mouvements entre le redémarrage du cube et le retour de la liaison. */
+    @Test fun `la partie reelle avec un redemarrage et une longue coupure`() {
+        val game = File(shared, "partie_redemarrage.txt").readLines().filter { it[0] != '#' }
+            .associate { it.substringBefore(" ") to it.substringAfter(" ").split(" ") }
+        for (first in listOf(Cube.SOLVED, old)) {   // l'état de redémarrage est connu, ou non
+            val s = session().apply { onState(first, 0.0); onState(Cube.SOLVED, 0.0); calibrate() }
+            game.getValue("melange").forEach { s.onMove(it, 1.0) }
+            assertTrue(s.go(100.0))
+            game.getValue("avant").forEach { s.onMove(it, 101.0) }
+            s.setConnected(false)
+            s.setConnected(true)
+            s.onState(game.getValue("etat").single(), 110.0)
+            game.getValue("apres").forEach { assertTrue(s.running); s.onMove(it, 120.0) }
+            assertFalse(s.running)
+            val solve = s.last!!
+            assertEquals(20.0, solve.time, 0.0)
+            assertTrue(solve.dropped && !solve.manual && !solve.approximate)
+        }
+    }
+
+    @Test fun `une longue coupure de la liaison seule`() {
+        for (hidden in listOf(9, 25, 40)) {         // le cube a compté tous les mouvements
+            val s = ready()
+            val solution = s.scramble(Scramble.generate(40).joinToString(" "))
+            s.go(100.0)
+            s.setConnected(false)
+            val state = solution.take(hidden).fold(s.state!!, Cube::applyMove)
+            s.setConnected(true)
+            s.onState(state, 110.0)
+            solution.drop(hidden).forEach { assertTrue(s.running); s.onMove(it, 111.0) }
+            // Terminé pendant la coupure : un cube redémarré sur l'état résolu donnerait la même lecture.
+            assertEquals(hidden == 40, s.running)
+        }
+    }
+
+    /** À chaque fois : un mouvement perdu, puis 9 autres avant le retour de la liaison. */
+    @Test fun `plusieurs longues coupures`() {
+        repeat(9) { round ->
+            val cuts = 1 + round % 3
+            val s = ready()
+            val solution = s.scramble(Scramble.generate(80).joinToString(" "))
+            s.go(100.0)
+            var cube = s.state!!                    // ce que le cube croit être
+            solution.forEachIndexed { i, m ->
+                assertTrue("tour $round, mouvement $i", s.running)
+                val step = i % 20
+                if (i / 20 < cuts && step == 10) {  // le cube s'éteint : ce mouvement est perdu
+                    s.setConnected(false)
+                    cube = old
+                    return@forEachIndexed
+                }
+                cube = Cube.applyMove(cube, m)
+                if (i / 20 >= cuts || step < 10) s.onMove(m, 111.0)
+                if (i / 20 < cuts && step == 19) {
+                    s.setConnected(true)
+                    s.onState(cube, 110.0)
+                }
+            }
+            assertFalse("tour $round", s.running)
+        }
+    }
+
     /** Une à quatre coupures, un mouvement perdu à chaque fois : la fin est vue au dernier mouvement, jamais avant. */
     @Test fun `la fin est retrouvee apres plusieurs coupures`() {
         repeat(20) { round ->
