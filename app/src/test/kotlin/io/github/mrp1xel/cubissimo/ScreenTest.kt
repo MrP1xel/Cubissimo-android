@@ -12,10 +12,13 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -38,15 +41,17 @@ class ScreenTest {
     @get:Rule val compose = createComposeRule()
     @get:Rule val tmp = TemporaryFolder()
     private lateinit var game: Game
+    private lateinit var account: Account
 
     private fun open(dark: Boolean = false) {
         val times = listOf(61.2 to 88, 58.31 to 71, 55.4 to 69, 49.05 to 62, 52.8 to 66, 41.87 to 55, 47.3 to 61)
         val solves = times.map { (t, m) -> Solve("${LocalDate.now()}T10:00:00", t, m).toJson() }
         File(tmp.root, "temps.json").writeText(JSONArray(solves).toString())
         game = Game(tmp.root, ::now, { state, limit -> game.onDistance(state, MixTest.SOLVER.distance(state, limit)) }) {}
+        account = Account(Cloud(tmp.root, CloudConfig("demo", "cle", "http://127.0.0.1:9", "http://127.0.0.1:9", "http://127.0.0.1:9")), game, CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined)
         compose.setContent {
             val ui by game.ui.collectAsState()
-            CubissimoTheme(dark) { MainScreen(ui, dark, SnackbarHostState(), game, {}, {}, {}) }
+            CubissimoTheme(dark) { MainScreen(ui, dark, SnackbarHostState(), game, {}, {}, {}, account) }
         }
     }
 
@@ -59,9 +64,9 @@ class ScreenTest {
         event(CubeEvent.State(Cube.SOLVED, now()))
     }
 
-    private fun shot(name: String) {
+    private fun shot(name: String, dialog: Boolean = false) {
         val folder = System.getProperty("captures").orEmpty().ifEmpty { return }
-        val image = compose.onAllNodes(isRoot()).onFirst().captureToImage().asAndroidBitmap()
+        val image = compose.onAllNodes(isRoot()).let { if (dialog) it.onLast() else it.onFirst() }.captureToImage().asAndroidBitmap()
         File(folder, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -85,7 +90,11 @@ class ScreenTest {
         compose.onNodeWithText("Prêt — chrono débloqué").assertExists()
         compose.onNodeWithText("Démarrer").assertIsEnabled()
         compose.mainClock.advanceTimeBy(2_000)
+        tap("Cube mélangé")
+        compose.mainClock.advanceTimeBy(300)
         shot("2_pret")
+        tap("Annuler")
+        compose.mainClock.advanceTimeBy(300)
         compose.mainClock.autoAdvance = false       // le chrono redessine sans arrêt : l'écran n'est jamais au repos
         tap("Démarrer")
         compose.mainClock.advanceTimeBy(100)
@@ -113,7 +122,7 @@ class ScreenTest {
         shot("5_temps")
         tap("+2")
         assertEquals("+2", game.session.solves.last().penalty)
-        compose.onNodeWithContentDescription("Supprimer le temps 7").performClick()
+        compose.onNodeWithContentDescription("Supprimer le temps 7").performScrollTo().performClick()
         tap("Supprimer")
         assertEquals(6, compose.runOnIdle { game.session.solves.size })
         compose.runOnIdle { game.addSession("Soir") }
@@ -121,6 +130,42 @@ class ScreenTest {
         tap("Retirer cette session")
         tap("Retirer")
         assertEquals("Aujourd'hui", compose.runOnIdle { game.ui.value.times.view })
+    }
+
+    @Test fun `le compte en ligne`() {
+        open()
+        compose.onNodeWithContentDescription("Menu").performClick()
+        tap("Compte en ligne")
+        tap("Continuer avec Google")
+        compose.onNodeWithText("Pas de connexion à internet").assertExists()
+        shot("9_compte", dialog = true)
+        tap("Fermer")
+        compose.onNodeWithText("Compte en ligne").assertDoesNotExist()
+    }
+
+    @Test fun `le nom du compte et la partie qui clignote`() {
+        File(tmp.root, "compte.json").writeText("""{"email":"zoe@example.com","uid":"z","jeton":"j","nom":"Zoé Martin","photo":""}""")
+        File(tmp.root, "compte.photo").outputStream().use {
+            Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF2E7D32.toInt()) }.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        open()
+        prepare()
+        compose.onNodeWithText("Zoé Martin").assertIsDisplayed()
+        game.scramble = Scramble(emptyList())
+        turn("U R2 F L' D B2 U' R F' L D2 B' U R' F2 D' L B R2 U'".split(" ").joinToString(" ") { if (it.endsWith("2")) "${it[0]} ${it[0]}" else it })
+        compose.mainClock.autoAdvance = false
+        game.onMain()
+        game.onSolved()
+        compose.mainClock.advanceTimeBy(300)
+        tap("Temps")
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Dernière partie").assertIsDisplayed()       // la liste s'est placée sur la partie
+        shot("9_clignote")
+        compose.mainClock.advanceTimeBy(9_000)
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithContentDescription("Compte de Zoé Martin").performClick()
+        compose.onNodeWithText("zoe@example.com").assertIsDisplayed()
+        shot("9_compte_connecte")
     }
 
     @Test fun `le patron en sombre`() {

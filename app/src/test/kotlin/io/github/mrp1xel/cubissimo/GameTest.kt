@@ -91,6 +91,32 @@ class GameTest {
         assertEquals(0, ui.mix.score)
     }
 
+    @Test fun `le chrono part au premier mouvement`() {
+        prepare()
+        game.onArm()
+        assertFalse(ui.armed)                   // pas assez mélangé
+        turn(MIX)
+        game.onArm()
+        assertTrue(ui.armed && !ui.running && "PREMIER MOUVEMENT" in ui.message)
+        game.onArm()
+        turn("U U'")
+        assertFalse(ui.armed || ui.running)     // annulé : tourner ne lance rien
+        game.onArm()
+        status(LinkStatus.SCAN)
+        status(LinkStatus.READY)
+        assertFalse(ui.armed)
+        state(ui.cube!!)
+        game.onArm()
+        time = 100.0
+        turn(BACK.substringBefore(" "))
+        assertTrue(ui.running && !ui.armed)
+        assertEquals(100.0, ui.startedAt!!, 0.0)
+        time = 130.0
+        turn(BACK.substringAfter(" "))
+        assertEquals("30,00", ui.times.rows[0].time)
+        assertEquals(BACK.split(" ").size.toString(), ui.times.rows[0].moves)
+    }
+
     @Test fun `une coupure pendant la remise a zero la relance`() {
         prepare()
         turn(MIX)
@@ -118,10 +144,13 @@ class GameTest {
         assertEquals(0, ui.fireworks)
         play(60.0)
         assertEquals(0, ui.fireworks)
+        assertEquals("RÉSOLU — 2e temps sur 2", ui.message)
+        assertEquals(2, ui.finished)
         play(40.0)
         assertTrue(ui.fireworks > 0)
         assertTrue("BRAVO" in ui.message)
-        assertTrue(ui.times.rows[0].record)
+        assertEquals(listOf(Medal.GOLD, Medal.SILVER, Medal.BRONZE), ui.times.rows.map { it.medal })
+        assertEquals("Score 678 · mélange 99 %", ui.times.rows[0].points)
         turn(MIX)
         game.onMain()
         assertEquals(0, ui.fireworks)

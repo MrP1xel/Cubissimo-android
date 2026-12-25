@@ -17,6 +17,8 @@ data class Solve(
     val dropped: Boolean = false,
     val session: String? = null,
     val penalty: String? = null,
+    val modified: Long = 0,                     // dernier changement de pénalité, en millisecondes ; 0 = jamais
+    val mix: Int? = null,                       // score de mélange au départ
 ) {
     /** Temps retenu, pénalité comprise ; infini pour un DNF. */
     val value
@@ -33,6 +35,8 @@ data class Solve(
         .apply {
             session?.let { put("session", it) }
             penalty?.let { put("penalite", it) }
+            if (modified != 0L) put("modifie", modified)
+            mix?.let { put("melange", it) }
         }
 
     companion object {
@@ -41,6 +45,8 @@ data class Solve(
             o.optBoolean("approximatif"), o.optBoolean("manuel"), o.optBoolean("coupure"),
             if (o.has("session")) o.getString("session") else null,
             if (o.has("penalite")) o.getString("penalite") else null,
+            o.optLong("modifie"),
+            if (o.has("melange")) o.getInt("melange") else null,
         )
     }
 }
@@ -83,11 +89,18 @@ class Session(folder: File, private val clock: () -> Double) {
         private set
     var last: Solve? = null                     // dernier résultat enregistré
         private set
+    private var mix: Int? = null                // score de mélange au départ
     var name: String? = null                    // session personnelle où ranger les prochains temps
     var solves: List<Solve> = file.readJson(emptyList()) { text ->
         val array = JSONArray(text)
         List(array.length()) { Solve.fromJson(array.getJSONObject(it)) }
     }
+        private set
+
+    private val deletedFile = File(folder, "supprimes.json")
+
+    /** Parties supprimées ici : les autres appareils doivent l'apprendre au lieu de les renvoyer. */
+    var deleted: Map<String, Long> = deletedFile.readJson(emptyMap()) { Sync.readDeleted(JSONObject(it)) }
         private set
 
     val state get() = if (known) tracker.state else null
@@ -100,8 +113,9 @@ class Session(folder: File, private val clock: () -> Double) {
         calibrated = true
     }
 
-    fun go(now: Double = clock()): Boolean {
+    fun go(now: Double = clock(), mix: Int? = null): Boolean {
         if (!canGo) return false
+        this.mix = mix
         started = now
         moves = 0
         dropped = false
@@ -157,7 +171,7 @@ class Session(folder: File, private val clock: () -> Double) {
         elapsed = ((now - started!!) * 100 + 1e-6).toLong() / 100.0     // au centième, comme à l'écran
         started = null
         val date = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS).format(DATE)
-        val solve = Solve(date, elapsed, moves, approximate, manual, dropped, name)
+        val solve = Solve(date, elapsed, moves, approximate, manual, dropped, name, mix = mix)
         last = solve
         solves = solves + solve
         save()
@@ -165,18 +179,34 @@ class Session(folder: File, private val clock: () -> Double) {
 
     fun delete(solve: Solve) {
         solves = solves.filter { it !== solve }
+        deleted = deleted + (Sync.key(solve) to System.currentTimeMillis())
         save()
     }
 
+    /** Ajoute les temps d'un autre appareil. Rend vrai si la liste a changé. */
+    fun absorb(document: String): Boolean {
+        val (merged, gone) = Sync.merge(solves, deleted, document)
+        val changed = merged != solves
+        if (changed || gone != deleted) {
+            solves = merged
+            deleted = gone
+            save()
+        }
+        return changed
+    }
+
+    fun document(): String = Sync.document(solves, deleted)
+
     /** Pose « +2 » ou « DNF », ou retire la pénalité si elle y est déjà. */
     fun penalize(solve: Solve, penalty: String) {
-        val changed = solve.copy(penalty = penalty.takeIf { it != solve.penalty })
+        val changed = solve.copy(penalty = penalty.takeIf { it != solve.penalty }, modified = System.currentTimeMillis())
         solves = solves.map { if (it === solve) changed else it }
         if (last === solve) last = changed
         save()
     }
 
     private fun save() {
+        if (deleted.isNotEmpty()) deletedFile.replaceText(JSONObject(deleted).toString(1))
         file.replaceText(JSONArray(solves.map { it.toJson() }).toString(1))
     }
 
@@ -194,6 +224,29 @@ fun ranked(solves: List<Solve>): List<Solve> = solves.sortedBy { it.value }
 /** Résolutions dont le nombre de mouvements est complet : aucun manqué pendant une coupure ou à la fin. */
 fun countable(solves: List<Solve>): List<Solve> =
     solves.filter { it.value.isFinite() && it.moves > 0 && !it.dropped && !it.approximate && !it.manual }
+
+/** Score sur 1000 : moitié temps, moitié mouvements, puis multiplié par le mélange. null s'il manque une donnée. */
+fun points(solve: Solve): Int? {
+    val mix = solve.mix ?: return null
+    if (countable(listOf(solve)).isEmpty()) return null
+    val speed = 60 / (60 + solve.value)
+    val thrift = 60.0 / (60 + solve.moves)
+    return (500 * (speed + thrift) * mix / 100 + .5).toInt()
+}
+
+/** Le score et le mélange, ou la raison pour laquelle il n'y a pas de score. */
+fun pointsText(solve: Solve): String {
+    val score = points(solve)
+    return when {
+        score != null -> "Score $score · mélange ${solve.mix} %"
+        solve.value.isInfinite() -> "Pas de score : DNF"
+        solve.mix == null -> "Pas de score : mélange non noté"
+        else -> "Pas de score : total de coups incertain"
+    }
+}
+
+/** Les trois meilleurs temps, du premier au troisième. */
+fun medals(solves: List<Solve>): List<Solve> = ranked(solves).take(3).filter { it.value.isFinite() }
 
 /** Résolution avec le moins de mouvements ; à égalité, la plus ancienne garde le record. */
 fun fewest(solves: List<Solve>): Solve? = countable(solves).minByOrNull { it.moves }

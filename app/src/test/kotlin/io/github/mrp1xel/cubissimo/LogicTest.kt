@@ -320,6 +320,14 @@ class LogicTest {
         assertNull(fewest(unsure))              // totaux incomplets ou partie non terminée
         assertEquals(60, fewest(unsure + base)!!.moves)
         assertNull(averageMoves(unsure))
+        // Mêmes valeurs que test_medailles_et_points sous Linux.
+        val minute = base.copy(time = 60.0, moves = 60)
+        assertEquals(listOf(500, 400, 583, null, null), listOf(minute.copy(mix = 100), minute.copy(mix = 80),
+            minute.copy(time = 28.0, mix = 100, penalty = "+2"), minute, unsure[0].copy(mix = 90)).map(::points))
+        assertEquals("Pas de score : mélange non noté", pointsText(minute.copy(mix = null)))
+        assertEquals("Pas de score : total de coups incertain", pointsText(minute.copy(dropped = true, mix = 90)))
+        assertEquals("Pas de score : DNF", pointsText(minute.copy(penalty = "DNF")))
+        assertEquals(listOf(base), medals(listOf(unsure[3], base)))
         assertEquals(61.5, averageMoves(unsure + base + base.copy(moves = 63))!!, 0.0)
         assertNull(averageMoves(listOf(base), 5))
         assertEquals(listOf(5, 60, 8), ranked(listOf(unsure[3], base.copy(time = 40.0, moves = 5), base)).map { it.moves })

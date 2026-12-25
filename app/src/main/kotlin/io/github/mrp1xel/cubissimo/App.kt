@@ -91,6 +91,8 @@ fun CubissimoApp(model: CubissimoModel) {
             ui = ui, dark = dark, snackbar = snackbar, game = game, onFix = fix,
             onExport = { export.launch(game.exportName()) },
             onJournal = { journal.launch("cubissimo-journal.txt") },
+            account = model.account,
+            identify = { askGoogle(activity ?: throw CloudException("Rouvre l'application puis réessaie")) },
         )
     }
 }

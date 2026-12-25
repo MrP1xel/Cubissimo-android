@@ -18,7 +18,10 @@ La version Linux est dans [Cubissimo-linux](https://github.com/MrP1xel/Cubissimo
 - Score de mélange en direct : le chrono se débloque quand le cube est assez mélangé ([calcul](docs/MELANGE.md))
 - Arrêt du chrono au centième, au moment du dernier mouvement
 - Meilleur temps, moyennes de toutes les parties, des 5 et des 15 dernières (temps et coups), nombre de mouvements et vitesse
-- Temps classés du meilleur au plus mauvais
+- Départ du chrono au premier mouvement, avec le bouton **Cube mélangé**
+- Temps classés du meilleur au plus mauvais ; la partie finie clignote dans la liste et sa place s'affiche
+- **Médailles** or, argent et bronze pour les trois meilleurs temps, et un score pour chaque partie
+- **Compte en ligne** facultatif, avec un compte Google : les mêmes temps sur tous tes appareils, Linux et Android ([détails](docs/COMPTE.md))
 - Pénalités +2 et DNF, sessions personnelles, thèmes clair et sombre
 - Export des temps dans un fichier `.cub` ([format JSON](docs/FORMAT-CUB.md))
 - Feu d'artifice quand le meilleur temps ou le record du moins de coups est battu, et **super vainqueur** quand les deux tombent dans la même partie
@@ -45,7 +48,8 @@ Il faut Android 8.0 ou plus récent.
 2. Lance Cubissimo et tourne une face pour réveiller le cube.
 3. **Cube résolu en main**, touche **Mon cube est résolu**. C'est à refaire à chaque lancement.
 4. Mélange le cube, en suivant le mélange proposé ou à ta façon. Le chrono se débloque quand la jauge passe au vert, à 75 %.
-5. Touche **Démarrer** et résous-le. Le chrono s'arrête seul.
+5. Touche **Cube mélangé** : le chrono part tout seul au premier mouvement. Ou touche **Démarrer** pour le lancer toi-même.
+6. Résous le cube : le chrono s'arrête seul.
 
 Le gros bouton **J'ai fini** arrête le chrono à la main. Les pénalités, les sessions et la liste sont dans l'onglet **Temps** ; l'export et le thème sont dans le menu ⋮. Le cube est libéré une minute après avoir quitté l'application, ou tout de suite si tu la fermes.
 
@@ -54,10 +58,16 @@ Tu peux tenir le cube comme tu veux : il reconnaît ses faces à la couleur de l
 ### Lire la liste des temps
 
 - **#6** : le numéro de la partie, dans l'ordre où tu les as jouées.
+- **1, 2, 3** : les médailles d'or, d'argent et de bronze des trois meilleurs temps de la liste.
+- **Score** : de 0 à 1000, il réunit le temps, les mouvements et le % de mélange. 60 secondes et 60 mouvements sur un cube mélangé à 100 % donnent 500. Les parties jouées avant la 1.4.0 n'en ont pas, car leur mélange n'était pas noté. Celles dont le total de mouvements n'est pas sûr non plus.
 - **Moins de coups** : la partie résolue avec le moins de mouvements. Celles avec une coupure, un arrêt à la main ou un DNF ne comptent pas, car leur total n'est pas sûr.
 - **Moyenne totale** : toutes les parties de la liste, sauf les DNF. Celles de 5 et de 15 portent sur les dernières parties et laissent de côté le meilleur et le plus mauvais temps. En dessous, la moyenne des coups.
 - **≈** : la fin a été vue après une coupure, le vrai temps est un peu plus court.
 - **75+** : une coupure a eu lieu, il manque des mouvements dans le total.
+
+### Retrouver tes temps partout
+
+Ouvre le menu ⋮, touche **Compte en ligne**, puis **Continuer avec Google**. Fais de même sur tes autres appareils, avec le même compte Google. Les temps de chaque appareil sont réunis, puis envoyés après chaque partie. Ton nom et ta photo s'affichent en haut de l'écran. Se déconnecter garde les temps sur l'appareil. **Supprimer le compte en ligne** efface ceux qui sont sur internet.
 
 ## En cas de problème
 
@@ -73,7 +83,7 @@ Tu peux tenir le cube comme tu veux : il reconnaît ses faces à la couleur de l
 
 ## Tes données
 
-Les temps, les réglages et le journal restent dans l'espace privé de l'application. Les temps et les réglages font partie de la sauvegarde Google du téléphone, si elle est activée. Le journal s'enregistre depuis le menu ⋮. Les temps ne sont pas synchronisés avec la version Linux.
+Sans compte en ligne, les temps, les réglages et le journal restent dans l'espace privé de l'application. Les temps et les réglages font partie de la sauvegarde Google du téléphone, si elle est activée. Le journal s'enregistre depuis le menu ⋮.
 
 ## Développement
 
@@ -88,6 +98,8 @@ Application Kotlin / Jetpack Compose. Les fichiers sont dans `app/src/main/kotli
 | `Solver.kt` | Distance estimée jusqu'au cube résolu |
 | `Session.kt` | Chrono, temps enregistrés, statistiques, export |
 | `Game.kt` | Règles de l'application |
+| `Account.kt`, `Google.kt` | Compte en ligne et connexion Google |
+| `Cloud.kt`, `Sync.kt` | Temps en ligne et fusion entre appareils |
 | `CubeLink.kt` | Liaison Bluetooth et reconnexion |
 | `Screens.kt`, `Gauge.kt` | Écrans, jauge de mélange |
 
@@ -125,7 +137,7 @@ Sans eux, la publication échoue. Garde une copie de la clé : si elle est perdu
 ### Publier une version
 
 1. Change `version` dans `app/build.gradle.kts`.
-2. Écris les nouveautés dans `docs/notes/`, par exemple `v1.2.2.md`.
+2. Écris les nouveautés dans `docs/notes/`, par exemple `v1.4.1.md`.
 3. Envoie le tout sur la branche `main`.
 
 GitHub Actions lance les tests et compile l'application. Si aucune release ne porte ce numéro, il signe l'APK, crée le tag et publie. Les autres changements ne publient rien.

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,19 +13,24 @@ import androidx.activity.viewModels
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
 private const val BACKGROUND = 60_000L      // délai avant de libérer le cube quand l'application n'est plus à l'écran
+private const val REFRESH = 300_000L        // entre deux synchronisations quand elle est à l'écran
 
 /** Garde la partie et la liaison en vie quand l'écran tourne. */
 class CubissimoModel(private val app: Application) : AndroidViewModel(app) {
     private val main = Handler(Looper.getMainLooper())
     private val journal = Journal(app.filesDir)
     private var link: CubeLink? = null
+    private var polling: Job? = null
     private val estimator = Estimator(journal::write) { state, distance -> main.post { game.onDistance(state, distance) } }
     val game: Game = Game(app.filesDir, ::now, estimator::ask) { link?.resetSolved() }
+    val account = Account(Cloud(app.filesDir), game, viewModelScope, Dispatchers.IO) { Log.i("Cubissimo", it); journal.write(it) }
 
     fun start() {
         main.removeCallbacks(release)
@@ -36,9 +42,17 @@ class CubissimoModel(private val app: Application) : AndroidViewModel(app) {
             link = created
         }
         game.onResume()
+        polling?.cancel()
+        polling = viewModelScope.launch {       // au retour dans l'application, puis de temps en temps
+            while (true) {
+                account.request()
+                delay(REFRESH)
+            }
+        }
     }
 
     fun stop() {
+        polling?.cancel()
         main.postDelayed(release, BACKGROUND)
     }
 

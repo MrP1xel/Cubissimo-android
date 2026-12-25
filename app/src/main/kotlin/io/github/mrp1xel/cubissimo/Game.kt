@@ -26,6 +26,8 @@ sealed interface CubeEvent {
     data class Battery(val percent: Int) : CubeEvent
 }
 
+enum class Medal(val label: String) { GOLD("Médaille d'or"), SILVER("Médaille d'argent"), BRONZE("Médaille de bronze") }
+
 enum class StepState { TODO, NEXT, DONE }
 data class ScrambleStep(val move: String, val state: StepState)
 
@@ -36,7 +38,8 @@ data class TimeRow(
     val detail: String,
     val moves: String,
     val speed: String,
-    val record: Boolean,                        // meilleur temps
+    val medal: Medal?,                          // les trois meilleurs temps
+    val points: String,
     val fewest: Boolean,                        // moins de mouvements
     val last: Boolean,                          // partie la plus récente
 )
@@ -78,9 +81,11 @@ data class GameUi(
     val cube: String? = null,
     val mix: MixUi = MixUi(),
     val canGo: Boolean = false,
+    val armed: Boolean = false,                 // le chrono partira au premier mouvement
     val calibrated: Boolean = false,
     val fireworks: Int = 0,                     // change à chaque record battu ; 0 = rien à fêter
     val champion: Boolean = false,              // record de temps et de coups battus par la même partie
+    val finished: Int = 0,                      // change à chaque partie finie : sa ligne clignote
     val times: TimesUi = TimesUi(),
 ) {
     val running get() = startedAt != null
@@ -100,11 +105,14 @@ class Game(
     private var battery: Int? = null
     private var waitingReset = false            // réinitialisation demandée, en attente de confirmation
     private var needReset = false               // à demander dès que le cube sera reconnecté
+    private var armed = false                   // le chrono partira au premier mouvement
     private var view = FIXED[0]
     private var record: Solve? = null           // dernier temps s'il a battu un record
     private var champion = false
+    var onChange: () -> Unit = {}               // le joueur a ajouté, pénalisé ou supprimé un temps
     private var praise = ""                     // et la phrase qui le dit
     private var records = 0
+    private var finished = 0
     private var fireworks = 0
     private var times = TimesUi()
     internal var scramble = Scramble()
@@ -130,6 +138,7 @@ class Game(
                 status = event.status
                 s.setConnected(status == LinkStatus.READY)
                 if (!s.connected) {
+                    armed = false               // le premier mouvement pourrait passer inaperçu
                     needReset = needReset || waitingReset
                     waitingReset = false
                 } else if (needReset) {
@@ -137,7 +146,10 @@ class Game(
                 }
             }
             is CubeEvent.Battery -> battery = event.percent
-            is CubeEvent.Move -> s.onMove(event.move, event.at)
+            is CubeEvent.Move -> {
+                if (armed) start(event.at)
+                s.onMove(event.move, event.at)
+            }
             is CubeEvent.State -> {
                 if (Tracker.toPermOrNull(event.state) == null) return     // lecture abîmée : la suivante arrive dans 2 s
                 s.onState(event.state, event.at)
@@ -147,7 +159,10 @@ class Game(
                 }
             }
         }
-        if (s.solves.size != count) afterSolve()
+        if (s.solves.size != count) {
+            afterSolve()
+            onChange()
+        }
         followMix((event as? CubeEvent.Move)?.move)
         refresh()
     }
@@ -177,12 +192,20 @@ class Game(
 
     /** Le grand bouton : démarre le chrono, ou l'arrête à la main. */
     fun onMain() {
-        if (session.running) {
-            onSolved()
-        } else if (canGo && session.go()) {
-            fireworks = 0
-            refresh()
-        }
+        if (session.running) onSolved() else if (start(clock())) refresh()
+    }
+
+    private fun start(now: Double): Boolean {
+        armed = false
+        if (!canGo || !session.go(now, mix.score)) return false
+        fireworks = 0
+        return true
+    }
+
+    /** « Cube mélangé » : le chrono partira au premier mouvement. Un second appui annule. */
+    fun onArm() {
+        armed = !armed && canGo
+        refresh()
     }
 
     fun onCancel() {
@@ -193,9 +216,11 @@ class Game(
 
     /** Le joueur affirme que le cube est résolu : fin manuelle si le chrono tourne. */
     fun onSolved() {
+        armed = false
         if (session.running) {
             session.finish()
             afterSolve()
+            onChange()
         } else {
             session.clearResult()
         }
@@ -216,10 +241,22 @@ class Game(
         session.penalize(solve, penalty)
         refreshTimes()
         refresh()
+        onChange()
     }
 
     fun delete(solve: Solve) {
         session.delete(solve)
+        refreshTimes()
+        refresh()
+        onChange()
+    }
+
+    /** Des temps d'un autre appareil arrivent, peut-être dans des sessions inconnues ici. */
+    fun absorb(document: String) {
+        val known = session.solves.mapNotNull { it.session }.toSet()
+        if (!session.absorb(document)) return
+        val new = session.solves.mapNotNull { it.session }.toSet() - known - settings.sessions.toSet() - FIXED.toSet()
+        if (new.isNotEmpty()) settings.sessions += new.sorted()
         refreshTimes()
         refresh()
     }
@@ -276,6 +313,7 @@ class Game(
     // --- Affichage ---
 
     private fun afterSolve() {
+        finished++
         scramble = Scramble()
         if (view == "Hier" || view == "Tous les temps") show(FIXED[0])  // sinon le nouveau temps irait dans une autre liste
         refreshTimes()
@@ -308,13 +346,19 @@ class Game(
             !s.connected -> status.advice to false
             waitingReset -> "Lecture de l'état du cube…" to false
             !s.calibrated -> "Résous le cube, puis appuie sur « Mon cube est résolu »" to false
+            armed -> "PRÊT — DÉPART AU PREMIER MOUVEMENT" to true
             s.canGo && !mix.unlocked -> "Continue à mélanger pour débloquer le chrono" to false
             s.canGo && s.tracker.gaps > 0 -> "PRÊT À DÉMARRER\nLe cube s'est éteint, l'affichage peut être décalé" to true
             s.canGo -> "PRÊT À DÉMARRER" to true
             last != null && last === record -> praise to true
-            last != null -> "RÉSOLU — ${if (last.approximate) "fin vue après une coupure" else "temps enregistré"}" to true
+            last != null -> "RÉSOLU — ${place(last)}${if (last.approximate) ", fin vue après une coupure" else ""}" to true
             else -> "Cube résolu, à toi de le mélanger" to false
         }
+    }
+
+    private fun place(solve: Solve): String {
+        val rank = times.rows.indexOfFirst { it.solve === solve } + 1
+        return if (rank == 0) "temps enregistré" else "$rank${if (rank == 1) "er" else "e"} temps sur ${times.count}"
     }
 
     private fun mixUi(): MixUi {
@@ -364,9 +408,11 @@ class Game(
             cube = cube,
             mix = mixUi(),
             canGo = canGo,
+            armed = armed,
             calibrated = s.calibrated,
             fireworks = fireworks,
             champion = champion,
+            finished = finished,
             times = times,
         )
     }
@@ -375,6 +421,7 @@ class Game(
         val solves = visibleSolves()
         val record = best(solves)
         val short = fewest(solves)
+        val podium = medals(solves)
         // Numéro de partie, dans l'ordre où elles ont été jouées ; deux parties identiques restent distinctes.
         val numbers = IdentityHashMap<Solve, Int>()
         solves.forEachIndexed { i, solve -> numbers[solve] = i + 1 }
@@ -388,14 +435,14 @@ class Game(
             average5 = averages(average(solves, 5), averageMoves(solves, 5)),
             average15 = averages(average(solves, 15), averageMoves(solves, 15)),
             count = solves.size,
-            rows = ranked(solves).map { row(numbers.getValue(it), it, it === record, it === short, it === solves.last()) },
+            rows = ranked(solves).map { row(numbers.getValue(it), it, podium.indexOfFirst { best -> best === it }, it === short, it === solves.last()) },
         )
     }
 
     private fun averages(time: Double?, moves: Double?) =
         Average(fmt(time), (moves?.let { String.format(Locale.FRENCH, "%.1f", it) } ?: "–") + " coups")
 
-    private fun row(number: Int, solve: Solve, record: Boolean, fewest: Boolean, last: Boolean): TimeRow {
+    private fun row(number: Int, solve: Solve, rank: Int, fewest: Boolean, last: Boolean): TimeRow {
         val d = solve.date
         return TimeRow(
             solve = solve,
@@ -406,7 +453,8 @@ class Game(
             // Après une coupure, des mouvements manquent : le total est un minimum et la vitesse serait fausse.
             moves = "${solve.moves}" + if (solve.dropped) "+" else "",
             speed = if (solve.dropped || solve.time == 0.0) "–" else String.format(Locale.FRENCH, "%.2f", solve.moves / solve.time),
-            record = record,
+            medal = Medal.entries.getOrNull(rank),
+            points = pointsText(solve),
             fewest = fewest,
             last = last,
         )
